@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+arboard.workspace = true
 anyhow.workspace = true
 ctrlc.workspace = true
 dirs.workspace = true
