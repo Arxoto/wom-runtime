@@ -1,0 +1,15 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+
+[workspace.dependencies]
+anyhow = "1.0"
+ctrlc = "3.5"
+dirs = "7.0"
+open = { version = "5.4", features = ["shellexecute-on-windows"] }
+thiserror = "2.0"
+wom-core = { path = "crates/wom-core" }
