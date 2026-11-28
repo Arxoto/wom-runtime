@@ -18,7 +18,6 @@ pub struct LauncherRuntime {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, EnumIter, EnumString, IntoStaticStr)]
 pub enum LauncherItemType {
     Sys,
-    Cmd,
     Web,
     Scan,
     Snip,
@@ -32,14 +31,6 @@ impl LauncherItemType {
                 "0".to_string(),
                 "keyword1 keyword2".to_string(),
                 "name_to_display".to_string(),
-            ],
-            LauncherItemType::Cmd => vec![
-                Into::<&str>::into(LauncherItemType::Cmd).to_string(),
-                "0".to_string(),
-                "keyword1 keyword2".to_string(),
-                "name_to_display".to_string(),
-                "program_to_execute".to_string(),
-                r#"["param1", "param2"]"#.to_string(),
             ],
             LauncherItemType::Web => vec![
                 Into::<&str>::into(LauncherItemType::Web).to_string(),
@@ -74,14 +65,6 @@ pub enum LauncherItem {
         keywords: Vec<String>,
         name: String,
     },
-    /// 执行命令
-    Cmd {
-        priority: i16,
-        keywords: Vec<String>,
-        name: String,
-        program: String,
-        args: Vec<String>,
-    },
     /// 网页
     Web {
         priority: i16,
@@ -109,7 +92,6 @@ impl LauncherItem {
     pub fn get_priority(&self) -> i16 {
         match self {
             LauncherItem::Sys { priority, .. } => *priority,
-            LauncherItem::Cmd { priority, .. } => *priority,
             LauncherItem::Web { priority, .. } => *priority,
             LauncherItem::Scan { priority, .. } => *priority,
             LauncherItem::Snip { priority, .. } => *priority,
@@ -118,7 +100,6 @@ impl LauncherItem {
     pub fn get_keywords(&self) -> &Vec<String> {
         match self {
             LauncherItem::Sys { keywords, .. } => keywords,
-            LauncherItem::Cmd { keywords, .. } => keywords,
             LauncherItem::Web { keywords, .. } => keywords,
             LauncherItem::Scan { keywords, .. } => keywords,
             LauncherItem::Snip { keywords, .. } => keywords,
@@ -182,27 +163,6 @@ impl LauncherRuntime {
                         priority,
                         keywords,
                         name,
-                    }
-                }
-                LauncherItemType::Cmd => {
-                    check_field_num(&fields, 5, line)?;
-                    let priority = parse_priority(fields[1])?;
-                    let keywords = split_keywords(fields[2]);
-                    let name = fields[3].to_string();
-                    let program = fields[4].to_string();
-                    let args_json = fields[5];
-                    let args: Vec<String> = serde_json::from_str(args_json).map_err(|_| {
-                        LauncherParseError::FailedDeserializeField {
-                            field_name: "cmd_args",
-                            value: args_json.to_string(),
-                        }
-                    })?;
-                    LauncherItem::Cmd {
-                        priority,
-                        keywords,
-                        name,
-                        program,
-                        args,
                     }
                 }
                 LauncherItemType::Web => {
@@ -399,15 +359,6 @@ mod tests {
                         name: _,
                     } => {
                         // skip check
-                    }
-                    LauncherItem::Cmd {
-                        priority: _,
-                        keywords: _,
-                        name: _,
-                        program: _,
-                        args,
-                    } => {
-                        assert!(!args.is_empty());
                     }
                     LauncherItem::Web {
                         priority: _,

@@ -756,7 +756,11 @@ dependencies = [
  "ctrlc",
  "dirs",
  "open",
+ "serde",
+ "serde_json",
+ "strum",
  "thiserror",
+ "walkdir",
  "wom-core",
 ]
 
@@ -765,6 +769,7 @@ name = "wom-core"
 version = "0.1.0"
 dependencies = [
  "dirs",
+ "percent-encoding",
  "serde",
  "serde_json",
  "strum",

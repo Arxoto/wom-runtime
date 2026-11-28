@@ -4,10 +4,14 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
-arboard.workspace = true
-anyhow.workspace = true
-ctrlc.workspace = true
-dirs.workspace = true
-open.workspace = true
+strum.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
+anyhow.workspace = true
+dirs.workspace = true
+walkdir.workspace = true
+ctrlc.workspace = true
+arboard.workspace = true
+open.workspace = true
 wom-core.workspace = true
