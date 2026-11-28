@@ -1,5 +1,6 @@
 pub trait HasKeywords {
-    fn get_keywords(&self) -> &Vec<String>;
+    // 返回抽象类型，代价是无法 `Box<dyn HasKeywords>`
+    fn keywords(&self) -> impl Iterator<Item = &str>;
 }
 
 pub struct SearchResult<T> {
@@ -20,8 +21,7 @@ pub fn search_items<'a, T: HasKeywords>(
 
     for ele in items {
         let mode = ele
-            .get_keywords()
-            .iter()
+            .keywords()
             .filter_map(|keyword| MatchMode::try_match(keyword, k_input))
             .min();
 

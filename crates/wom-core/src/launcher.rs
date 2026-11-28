@@ -3,7 +3,10 @@ use std::{path::PathBuf, str::FromStr};
 use strum::{EnumIter, EnumString, IntoStaticStr};
 use thiserror::Error;
 
-use crate::scan::{self, LauncherScanConfig, ScanParseError, ScannedEntry};
+use crate::{
+    scan::{self, LauncherScanConfig, ScanParseError, ScannedEntry},
+    search::HasKeywords,
+};
 
 pub const DEFAULT_SPLIT_FIELD: &str = "<->";
 
@@ -110,6 +113,33 @@ pub enum LauncherItem {
         name: String,
         snippets: String,
     },
+}
+
+impl LauncherItem {
+    pub fn get_priority(&self) -> i16 {
+        match self {
+            LauncherItem::Sys { priority, .. } => *priority,
+            LauncherItem::Cmd { priority, .. } => *priority,
+            LauncherItem::Web { priority, .. } => *priority,
+            LauncherItem::Scan { priority, .. } => *priority,
+            LauncherItem::Snip { priority, .. } => *priority,
+        }
+    }
+    pub fn get_keywords(&self) -> &Vec<String> {
+        match self {
+            LauncherItem::Sys { keywords, .. } => keywords,
+            LauncherItem::Cmd { keywords, .. } => keywords,
+            LauncherItem::Web { keywords, .. } => keywords,
+            LauncherItem::Scan { keywords, .. } => keywords,
+            LauncherItem::Snip { keywords, .. } => keywords,
+        }
+    }
+}
+
+impl HasKeywords for LauncherItem {
+    fn keywords(&self) -> impl Iterator<Item = &str> {
+        self.get_keywords().iter().map(|s| s.as_str())
+    }
 }
 
 #[derive(Debug, Error)]

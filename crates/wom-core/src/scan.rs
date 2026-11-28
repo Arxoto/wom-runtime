@@ -375,9 +375,8 @@ mod tests {
         assert!(!is_match(Some(FileType::File), "example.dll", &options));
 
         // black_list
-        assert!(!is_match(Some(FileType::File), "uninstall_example.exe", &options));
+        assert!(!is_match(Some(FileType::File), "uninstall.exe", &options));
 
-        
         let options = {
             let mut file_type_bit_mask = FileTypeBitMask::default();
             file_type_bit_mask.and(FileType::File);
@@ -392,6 +391,6 @@ mod tests {
 
         // empty name_suffix and black_list
         assert!(is_match(Some(FileType::File), "example.dll", &options));
-        assert!(is_match(Some(FileType::File), "uninstall_example.exe", &options));
+        assert!(is_match(Some(FileType::File), "uninstall.exe", &options));
     }
 }
