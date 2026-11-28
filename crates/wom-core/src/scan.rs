@@ -171,6 +171,22 @@ pub enum ScanParseError {
 }
 
 impl LauncherScanConfig {
+    pub fn example() -> Self {
+        Self {
+            max_depth: 1,
+            follow_links: false,
+            base_path: Into::<&str>::into(BaseDirectory::Home).to_string(),
+            path: "./".to_string(),
+            target_types: vec![
+                Into::<&str>::into(FileType::File).to_string(),
+                Into::<&str>::into(FileType::Dir).to_string(),
+                Into::<&str>::into(FileType::Symlink).to_string(),
+            ],
+            name_suffix: vec![],
+            black_list: vec!["uninstall".to_string()],
+        }
+    }
+
     pub(super) fn resolve_path(&self) -> Result<PathBuf, ScanParseError> {
         let base = self.base_path.trim();
         let path = self.path.trim();

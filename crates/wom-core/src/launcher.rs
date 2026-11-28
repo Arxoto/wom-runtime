@@ -1,6 +1,6 @@
 use std::{path::PathBuf, str::FromStr};
 
-use strum::{EnumString, IntoStaticStr};
+use strum::{EnumIter, EnumString, IntoStaticStr};
 use thiserror::Error;
 
 use crate::scan::{self, LauncherScanConfig, ScanParseError, ScannedEntry};
@@ -12,13 +12,55 @@ pub struct LauncherRuntime {
     pub field_split_tag: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, EnumString, IntoStaticStr)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, EnumIter, EnumString, IntoStaticStr)]
 pub enum LauncherItemType {
     Sys,
     Cmd,
     Web,
     Scan,
     Snip,
+}
+
+impl LauncherItemType {
+    pub fn example(self) -> Vec<String> {
+        match self {
+            LauncherItemType::Sys => vec![
+                Into::<&str>::into(LauncherItemType::Sys).to_string(),
+                "0".to_string(),
+                "keyword1 keyword2".to_string(),
+                "name_to_display".to_string(),
+            ],
+            LauncherItemType::Cmd => vec![
+                Into::<&str>::into(LauncherItemType::Cmd).to_string(),
+                "0".to_string(),
+                "keyword1 keyword2".to_string(),
+                "name_to_display".to_string(),
+                "program_to_execute".to_string(),
+                r#"["param1", "param2"]"#.to_string(),
+            ],
+            LauncherItemType::Web => vec![
+                Into::<&str>::into(LauncherItemType::Web).to_string(),
+                "0".to_string(),
+                "keyword1 keyword2".to_string(),
+                "name_to_display".to_string(),
+                "http://url.example.com/".to_string(),
+            ],
+            LauncherItemType::Scan => vec![
+                Into::<&str>::into(LauncherItemType::Scan).to_string(),
+                "0 1".to_string(),
+                "keyword1 keyword2".to_string(),
+                "name_to_display".to_string(),
+                serde_json::to_string(&LauncherScanConfig::example()).unwrap_or("{}".to_string()),
+            ],
+            LauncherItemType::Snip => vec![
+                Into::<&str>::into(LauncherItemType::Snip).to_string(),
+                "0".to_string(),
+                "keyword1 keyword2".to_string(),
+                "name_to_display".to_string(),
+                r#""json_str\n(new_line)""#.to_string(),
+            ],
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -230,6 +272,9 @@ fn split_keywords(field: &str) -> Vec<String> {
 }
 
 fn parse_priority(field: &str) -> Result<i16, LauncherParseError> {
+    if field.is_empty() {
+        return Ok(0);
+    }
     let v: i16 = field.parse().map_err(|_| {
         LauncherParseError::FailedParsePriority(format!("invalid priority: {field}"))
     })?;
@@ -306,4 +351,79 @@ fn do_scan(
     }
 
     Ok(ll)
+}
+
+#[cfg(test)]
+mod tests {
+    use strum::IntoEnumIterator;
+
+    use super::*;
+
+    #[test]
+    fn test_example() {
+        for item_type in LauncherItemType::iter() {
+            let line = item_type.example();
+            let line = line.join(DEFAULT_SPLIT_FIELD);
+            // println!("{}", line);
+
+            let launcher_runtime = LauncherRuntime::default();
+            let item = launcher_runtime.parse_line(&line).unwrap();
+
+            // 检测反序列化
+            fn check_deserialize(launcher_item: LauncherItem) {
+                // println!("{:?}", launcher_item);
+                match launcher_item {
+                    LauncherItem::Sys {
+                        priority: _,
+                        keywords: _,
+                        name: _,
+                    } => {
+                        // skip check
+                    }
+                    LauncherItem::Cmd {
+                        priority: _,
+                        keywords: _,
+                        name: _,
+                        program: _,
+                        args,
+                    } => {
+                        assert!(!args.is_empty());
+                    }
+                    LauncherItem::Web {
+                        priority: _,
+                        keywords: _,
+                        name: _,
+                        url: _,
+                    } => {
+                        // skip check
+                    }
+                    LauncherItem::Scan {
+                        priority: _,
+                        keywords: _,
+                        name: _,
+                        path: _,
+                    } => {
+                        // skip check
+                    }
+                    LauncherItem::Snip {
+                        priority: _,
+                        keywords: _,
+                        name: _,
+                        snippets,
+                    } => {
+                        assert!(!snippets.is_empty());
+                    }
+                }
+            }
+            match item {
+                LauncherParsed::None => {}
+                LauncherParsed::One(launcher_item) => {
+                    check_deserialize(launcher_item);
+                }
+                LauncherParsed::Vec(launcher_items) => {
+                    assert!(!launcher_items.is_empty());
+                }
+            }
+        }
+    }
 }
