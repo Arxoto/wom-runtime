@@ -155,6 +155,10 @@ impl CliEngine {
         ] {
             searched_indexs.extend(ll.iter().map(|(i, _)| *i));
         }
+
+        self.search_k = Some(k_input.to_string());
+        self.searched_indexs = searched_indexs;
+        println!("found {} items!", self.searched_indexs.len());
     }
 
     fn next_page(&mut self) {
@@ -166,17 +170,24 @@ impl CliEngine {
         self.display_current_page = self.display_current_page.saturating_sub(1);
     }
 
+    fn goto_page(&mut self, page: usize) {
+        self.display_current_page = page;
+    }
+
     fn print_page(&self) {
         let page = self.display_current_page;
         let total = self.searched_indexs.len();
         let l_offset = page * self.display_lines_in_page;
         let r_offset = l_offset + self.display_lines_in_page;
+        let l_offset = l_offset.min(total);
+        let r_offset = r_offset.min(total);
+
+        println!("\n>>>>>>>>> page {page}: [{l_offset}, {r_offset}) / total {total} <<<<<<<<<\n");
+
         let Some(item_index_list) = self.searched_indexs.get(l_offset..r_offset) else {
-            println!("\n--------- empty ---------\n");
+            println!("\n--------- empty page ---------\n");
             return;
         };
-
-        println!("\n>>>>>>>>> page {page}: [{l_offset}, {r_offset}) / total {total} <<<<<<<<<");
 
         for index in item_index_list {
             let index = *index;
@@ -187,12 +198,14 @@ impl CliEngine {
                 LauncherItem::Sys { .. } => "",
                 LauncherItem::Web { url, .. } => url,
                 LauncherItem::Scan { path, .. } => &path.to_string_lossy(),
-                LauncherItem::Snip { snippets, .. } => &snippets.replace("\n", "\n              "),
+                LauncherItem::Snip { snippets, .. } => {
+                    &snippets.replace("\n", "\n                                  ")
+                }
             };
-            println!("{:<10}    {}", item.get_name(), desc);
+            println!("{:<30}    {}", item.get_name(), desc);
         }
 
-        println!(">>>>>>>>> ====== --- End of this page --- ====== <<<<<<<<<\n");
+        println!("\n>>>>>>>>> ====== --- End of this page --- ====== <<<<<<<<<\n");
     }
 
     fn print_help() {
@@ -203,6 +216,7 @@ input `/{command} [param]` to execute command;
     `/search {keyword}` to search
     `/n` goto next page
     `/N` goto prev page
+    `/goto {page_number}` goto page
     `/r [param]` to run with param if exist
     `/q` to quit
     ``
@@ -210,10 +224,10 @@ input `/{command} [param]` to execute command;
         println!("{}", help);
     }
 
-    fn run_input(&mut self, line: &str) -> bool {
+    fn run_input(&mut self, line: &str) -> Result<bool> {
         let line: Vec<&str> = line.split_whitespace().collect();
         if line.is_empty() {
-            return false;
+            return Ok(false);
         }
 
         let first = line[0];
@@ -222,14 +236,14 @@ input `/{command} [param]` to execute command;
             self.search(k_input);
             self.print_page();
 
-            return false;
+            return Ok(false);
         }
         let command = &first[1..];
         let params = &line[1..];
-        return self.run_cmd(command, params);
+        self.run_cmd(command, params)
     }
 
-    fn run_cmd(&mut self, command: &str, params: &[&str]) -> bool {
+    fn run_cmd(&mut self, command: &str, params: &[&str]) -> Result<bool> {
         match command {
             "help" => CliEngine::print_help(),
             "search" => {
@@ -247,15 +261,22 @@ input `/{command} [param]` to execute command;
                 self.prev_page();
                 self.print_page();
             }
+            "goto" => {
+                if let Some(goto_page) = params.get(0) {
+                    let goto_page: usize = goto_page.parse()?;
+                    self.goto_page(goto_page);
+                    self.print_page();
+                }
+            }
             "r" => {
                 todo!()
             }
             "q" => {
-                return true;
+                return Ok(true);
             }
             _ => {}
         }
-        return false;
+        return Ok(false);
     }
 }
 
@@ -297,7 +318,7 @@ fn main() -> Result<()> {
                 if command.is_empty() {
                     continue;
                 }
-                let will_quit = cli_engine.run_input(command);
+                let will_quit = cli_engine.run_input(command)?;
                 if will_quit {
                     println!("\nbye!");
                     return Ok(());
