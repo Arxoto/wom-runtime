@@ -105,6 +105,14 @@ impl LauncherItem {
             LauncherItem::Snip { keywords, .. } => keywords,
         }
     }
+    pub fn get_name(&self) -> &str {
+        match self {
+            LauncherItem::Sys { name, .. } => name,
+            LauncherItem::Web { name, .. } => name,
+            LauncherItem::Scan { name, .. } => name,
+            LauncherItem::Snip { name, .. } => name,
+        }
+    }
 }
 
 impl HasKeywords for LauncherItem {

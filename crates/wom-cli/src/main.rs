@@ -9,14 +9,27 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use wom_core::{
     launcher::{LauncherItem, LauncherRuntime},
-    runner_helper,
+    runner_helper, search,
 };
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+const DISPLAY_LINES_IN_PAGE: usize = 10;
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 struct Config {
     #[serde(default)]
     launcher_manifest: String,
     field_split_tag: Option<String>,
+    display_lines_in_page: usize,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            launcher_manifest: Default::default(),
+            field_split_tag: Default::default(),
+            display_lines_in_page: DISPLAY_LINES_IN_PAGE,
+        }
+    }
 }
 
 fn config_dir() -> Result<PathBuf> {
@@ -97,25 +110,147 @@ fn load_launcher_items(
 
 struct CliEngine {
     items: Vec<LauncherItem>,
+    search_k: Option<String>,
+    searched_indexs: Vec<usize>,
+    display_current_page: usize,
+    display_lines_in_page: usize,
 }
 
 impl CliEngine {
-    fn new(
-        launcher_manifest_path: impl AsRef<Path>,
-        mut launcher_runtime: LauncherRuntime,
-    ) -> Result<Self> {
+    fn new(config: Config) -> Result<Self> {
+        let launcher_manifest_path = config.get_launcher_manifest_path()?;
+        let mut launcher_runtime = config.gen_runtime();
         let items = load_launcher_items(launcher_manifest_path, &mut launcher_runtime)?;
-        Ok(CliEngine { items })
+        Ok(CliEngine {
+            items,
+            search_k: None,
+            searched_indexs: Vec::new(),
+            display_current_page: 0,
+            display_lines_in_page: config.display_lines_in_page,
+        })
     }
 
-    fn before_each_round() -> &'static str {
-        r#"
-        "#
+    fn research(&mut self) {
+        self.search_k = None;
     }
 
-    fn run_cmd(&self, cmd_line: &str) -> Result<()> {
-        println!("run: {}", cmd_line);
-        Ok(())
+    fn search(&mut self, k_input: &str) {
+        self.display_current_page = 0;
+        if self.search_k.as_deref() == Some(k_input) {
+            return;
+        }
+
+        let search_result = search::search_items(self.items.iter(), k_input);
+
+        let capacity = search_result.list_eq.len()
+            + search_result.list_starts_with.len()
+            + search_result.list_contains.len()
+            + search_result.list_match.len();
+        let mut searched_indexs: Vec<usize> = Vec::with_capacity(capacity);
+        for ll in &[
+            search_result.list_eq,
+            search_result.list_starts_with,
+            search_result.list_contains,
+            search_result.list_match,
+        ] {
+            searched_indexs.extend(ll.iter().map(|(i, _)| *i));
+        }
+    }
+
+    fn next_page(&mut self) {
+        self.display_current_page += 1;
+    }
+
+    fn prev_page(&mut self) {
+        // 下限保持为0
+        self.display_current_page = self.display_current_page.saturating_sub(1);
+    }
+
+    fn print_page(&self) {
+        let page = self.display_current_page;
+        let total = self.searched_indexs.len();
+        let l_offset = page * self.display_lines_in_page;
+        let r_offset = l_offset + self.display_lines_in_page;
+        let Some(item_index_list) = self.searched_indexs.get(l_offset..r_offset) else {
+            println!("\n--------- empty ---------\n");
+            return;
+        };
+
+        println!("\n>>>>>>>>> page {page}: [{l_offset}, {r_offset}) / total {total} <<<<<<<<<");
+
+        for index in item_index_list {
+            let index = *index;
+            let Some(item) = self.items.get(index) else {
+                break;
+            };
+            let desc = match item {
+                LauncherItem::Sys { .. } => "",
+                LauncherItem::Web { url, .. } => url,
+                LauncherItem::Scan { path, .. } => &path.to_string_lossy(),
+                LauncherItem::Snip { snippets, .. } => &snippets.replace("\n", "\n              "),
+            };
+            println!("{:<10}    {}", item.get_name(), desc);
+        }
+
+        println!(">>>>>>>>> ====== --- End of this page --- ====== <<<<<<<<<\n");
+    }
+
+    fn print_help() {
+        let help = r#"
+input `{keyword}` to search, and will drop chars which after whitespace;
+input `/{command} [param]` to execute command;
+    `/help` to display "help"
+    `/search {keyword}` to search
+    `/n` goto next page
+    `/N` goto prev page
+    `/r [param]` to run with param if exist
+    ``
+"#;
+        println!("{}", help);
+    }
+
+    fn run_input(&mut self, line: &str) {
+        let line: Vec<&str> = line.split_whitespace().collect();
+        if line.is_empty() {
+            return;
+        }
+
+        let first = line[0];
+        if !first.starts_with("/") {
+            let k_input = first;
+            self.search(k_input);
+            self.print_page();
+
+            return;
+        }
+        let command = &first[1..];
+        let params = &line[1..];
+        self.run_cmd(command, params);
+    }
+
+    fn run_cmd(&mut self, command: &str, params: &[&str]) {
+        match command {
+            "help" => CliEngine::print_help(),
+            "search" => {
+                self.research();
+                if let Some(k_input) = params.get(0) {
+                    self.search(k_input);
+                    self.print_page();
+                }
+            }
+            "n" => {
+                self.next_page();
+                self.print_page();
+            }
+            "N" => {
+                self.prev_page();
+                self.print_page();
+            }
+            "r" => {
+                todo!()
+            }
+            _ => {}
+        }
     }
 }
 
@@ -127,9 +262,7 @@ enum CliError {
 
 fn main() -> Result<()> {
     let config = load_config()?;
-    let launcher_manifest_path = config.get_launcher_manifest_path()?;
-    let launcher_runtime = config.gen_runtime();
-    let cli_engine = CliEngine::new(launcher_manifest_path, launcher_runtime)?;
+    let mut cli_engine = CliEngine::new(config)?;
 
     println!("hello!");
 
@@ -142,9 +275,9 @@ fn main() -> Result<()> {
     let mut input = String::new();
 
     // repl-cli
+    CliEngine::print_help();
     loop {
-        println!("{}", CliEngine::before_each_round());
-        print!("input > ");
+        print!("\n\n\ninput > ");
         io::stdout().flush()?;
 
         input.clear();
@@ -159,7 +292,7 @@ fn main() -> Result<()> {
                 if command.is_empty() {
                     continue;
                 }
-                cli_engine.run_cmd(command)?;
+                cli_engine.run_input(command);
             }
         }
     }

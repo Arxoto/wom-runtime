@@ -4,32 +4,32 @@ pub trait HasKeywords {
 }
 
 pub struct SearchResult<T> {
-    pub list_eq: Vec<T>,
-    pub list_starts_with: Vec<T>,
-    pub list_contains: Vec<T>,
-    pub list_match: Vec<T>,
+    pub list_eq: Vec<(usize, T)>,
+    pub list_starts_with: Vec<(usize, T)>,
+    pub list_contains: Vec<(usize, T)>,
+    pub list_match: Vec<(usize, T)>,
 }
 
 pub fn search_items<'a, T: HasKeywords>(
     items: impl Iterator<Item = &'a T>,
     k_input: &str,
 ) -> SearchResult<&'a T> {
-    let mut list_eq: Vec<&'a T> = Vec::new();
-    let mut list_starts_with: Vec<&'a T> = Vec::new();
-    let mut list_contains: Vec<&'a T> = Vec::new();
-    let mut list_match: Vec<&'a T> = Vec::new();
+    let mut list_eq: Vec<(usize, &'a T)> = Vec::new();
+    let mut list_starts_with: Vec<(usize, &'a T)> = Vec::new();
+    let mut list_contains: Vec<(usize, &'a T)> = Vec::new();
+    let mut list_match: Vec<(usize, &'a T)> = Vec::new();
 
-    for ele in items {
+    for (index, ele) in items.enumerate() {
         let mode = ele
             .keywords()
             .filter_map(|keyword| MatchMode::try_match(keyword, k_input))
             .min();
 
         match mode {
-            Some(MatchMode::Eq) => list_eq.push(ele),
-            Some(MatchMode::StartsWith) => list_starts_with.push(ele),
-            Some(MatchMode::Contains) => list_contains.push(ele),
-            Some(MatchMode::Match) => list_match.push(ele),
+            Some(MatchMode::Eq) => list_eq.push((index, ele)),
+            Some(MatchMode::StartsWith) => list_starts_with.push((index, ele)),
+            Some(MatchMode::Contains) => list_contains.push((index, ele)),
+            Some(MatchMode::Match) => list_match.push((index, ele)),
             None => {}
         }
     }
