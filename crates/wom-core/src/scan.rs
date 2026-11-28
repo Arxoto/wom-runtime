@@ -354,6 +354,44 @@ mod tests {
 
     #[test]
     fn test_is_match() {
-        // todo
+        let options = {
+            let mut file_type_bit_mask = FileTypeBitMask::default();
+            file_type_bit_mask.and(FileType::File);
+            file_type_bit_mask.and(FileType::Dir);
+
+            ScanOptions {
+                target_types: file_type_bit_mask,
+                name_suffix: vec![".exe".to_string()],
+                black_list: vec!["uninstall".to_string()],
+            }
+        };
+
+        assert!(is_match(Some(FileType::File), "example.exe", &options));
+
+        // target_types
+        assert!(!is_match(Some(FileType::Symlink), "example.exe", &options));
+
+        // name_suffix
+        assert!(!is_match(Some(FileType::File), "example.dll", &options));
+
+        // black_list
+        assert!(!is_match(Some(FileType::File), "uninstall_example.exe", &options));
+
+        
+        let options = {
+            let mut file_type_bit_mask = FileTypeBitMask::default();
+            file_type_bit_mask.and(FileType::File);
+            file_type_bit_mask.and(FileType::Dir);
+
+            ScanOptions {
+                target_types: file_type_bit_mask,
+                name_suffix: vec![],
+                black_list: vec![],
+            }
+        };
+
+        // empty name_suffix and black_list
+        assert!(is_match(Some(FileType::File), "example.dll", &options));
+        assert!(is_match(Some(FileType::File), "uninstall_example.exe", &options));
     }
 }
