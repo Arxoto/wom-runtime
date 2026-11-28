@@ -4,6 +4,10 @@
 
 use percent_encoding::{NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 
+pub fn recommend_launcher_manifest() -> &'static str {
+    include_str!("../recommend-launcher-manifest.txt")
+}
+
 /// 百分比编码（ URL 编码）
 pub fn encode_percent(input: &str) -> String {
     utf8_percent_encode(input, NON_ALPHANUMERIC).to_string()

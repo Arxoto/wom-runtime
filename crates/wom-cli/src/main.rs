@@ -7,7 +7,10 @@ use std::{
 use anyhow::{Ok, Result};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
-use wom_core::launcher::{LauncherItem, LauncherRuntime};
+use wom_core::{
+    launcher::{LauncherItem, LauncherRuntime},
+    runner_helper,
+};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 struct Config {
@@ -61,14 +64,15 @@ impl Config {
 
 fn load_launcher_items(
     path: impl AsRef<Path>,
-    launcher_runtime: &LauncherRuntime,
+    launcher_runtime: &mut LauncherRuntime,
 ) -> Result<Vec<LauncherItem>> {
     let mut items: Vec<LauncherItem> = Vec::new();
 
     let path = path.as_ref();
     if !path.exists() {
-        let file = File::create(path)?;
-        todo!()
+        let mut file = File::create(path)?;
+        file.write_all(runner_helper::recommend_launcher_manifest().as_bytes())?;
+        launcher_runtime.field_split_tag = None;
     }
 
     // let conetnt = fs::read_to_string(path)?;
@@ -96,6 +100,14 @@ struct CliEngine {
 }
 
 impl CliEngine {
+    fn new(
+        launcher_manifest_path: impl AsRef<Path>,
+        mut launcher_runtime: LauncherRuntime,
+    ) -> Result<Self> {
+        let items = load_launcher_items(launcher_manifest_path, &mut launcher_runtime)?;
+        Ok(CliEngine { items })
+    }
+
     fn before_each_round() -> &'static str {
         r#"
         "#
@@ -117,8 +129,7 @@ fn main() -> Result<()> {
     let config = load_config()?;
     let launcher_manifest_path = config.get_launcher_manifest_path()?;
     let launcher_runtime = config.gen_runtime();
-    let items = load_launcher_items(launcher_manifest_path, &launcher_runtime)?;
-    let cli_engine = CliEngine { items };
+    let cli_engine = CliEngine::new(launcher_manifest_path, launcher_runtime)?;
 
     println!("hello!");
 

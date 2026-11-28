@@ -1,0 +1,22 @@
+Snip <-> <-> ipconfig <-> ipconfig (Windows) <-> ipconfig
+Snip <-> <-> port_search <-> Port Search (Windows) <-> netstat -ano|findstr "{}"
+Snip <-> <-> ps process_list <-> Process List (Windows) <-> tasklist|findstr "{}"
+Snip <-> <-> kill process_kill <-> Process Kill (Windows) <-> taskkill /pid "{}" /f /t
+
+Web <-> <-> github <-> GitHub <-> https://github.com/
+Web <-> <-> youtube <-> YouTube <-> https://www.youtube.com/
+Web <-> <-> bl bilibili <-> bilibili <-> https://www.bilibili.com/
+Web <-> <-> github <-> GitHub Search <-> https://github.com/search?q={}
+Web <-> <-> youtube <-> YouTube Search <-> https://www.youtube.com/results?search_query={}
+Web <-> <-> bl bilibili <-> bilibili Search <-> https://search.bilibili.com/all?keyword={}
+Web <-> <-> bn <-> bn Search <-> https://www.bing.com/search?q={}
+Web <-> <-> gg <-> gg Search <-> https://www.google.com/search?q={}
+
+Scan <-> <-> etc <-> etc <-> {"max_depth":0,"follow_links":false,"base_path":"","env_path":"SystemRoot","path":"System32\\drivers\\etc","target_types":[],"name_suffix":[],"black_list":[]}
+Scan <-> <-> startup_os <-> StartUp OS <-> {"max_depth":0,"follow_links":false,"env_path":"PROGRAMDATA","path":"Microsoft\\Windows\\Start Menu\\Programs\\StartUp","target_types":[]}
+Scan <-> <-> startup_user <-> StartUp User <-> {"max_depth":0,"follow_links":false,"base_path":"Data","path":"Microsoft\\Windows\\Start Menu\\Programs\\Startup","target_types":[]}
+
+Scan <-> 0 1 <-> system32 <-> System32 <-> {"max_depth":1,"follow_links":false,"env_path":"SystemRoot","path":"System32","target_types":["File"],"name_suffix":[".exe"]}
+Scan <-> 0 1 <-> app windows_apps <-> WindowsApps <-> {"max_depth":1,"follow_links":false,"base_path":"LocalData","path":"Microsoft\\WindowsApps","target_types":["Symlink"]}
+Scan <-> 0 1 <-> programs_os <-> Programs OS <-> {"max_depth":3,"follow_links":false,"env_path":"PROGRAMDATA","path":"Microsoft\\Windows\\Start Menu\\Programs","target_types":["File"],"name_suffix":[".lnk"],"black_list":["uninstall","update","卸载","更新"]}
+Scan <-> 0 1 <-> programs_user <-> Programs User <-> {"max_depth":3,"follow_links":false,"base_path":"Data","path":"Microsoft\\Windows\\Start Menu\\Programs","target_types":["File"],"name_suffix":[".lnk"],"black_list":["uninstall","update","卸载","更新"]}
