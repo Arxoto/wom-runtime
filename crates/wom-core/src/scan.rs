@@ -1,4 +1,5 @@
 use std::{
+    env,
     path::{self, Path, PathBuf},
     str::FromStr,
 };
@@ -140,17 +141,21 @@ pub struct LauncherScanConfig {
     /// walkdir 参数，是否跟随符号链接
     #[serde(default)]
     pub follow_links: bool,
-    /// 根路径变量，为空时 `path` 应为绝对路径，不为空时 `path` 应为 `base` 的相对路径
+    /// 根路径变量，跨平台统一，优先级比 `env_path` 高
     #[serde(default)]
     pub base_path: String,
+    /// 环境变量作为跟路径，优先级比 `base_path` 低
+    #[serde(default)]
+    pub env_path: String,
+    /// `base_path` `env_path` 都为空时 `path` 应为绝对路径，否则是基于他们（二选一）的相对路径
     pub path: String,
 
     /// 要求必须显式声明文件类型，枚举值 [`FileType`]
     pub target_types: Vec<String>,
-    /// 名称后缀，白名单形式匹配，特殊的为空时不进行过滤
+    /// 名称后缀，白名单形式匹配，特殊的为空时不进行过滤，大小写不敏感
     #[serde(default)]
     pub name_suffix: Vec<String>,
-    /// 黑名单配置，只要名称里存在即被排除
+    /// 黑名单配置，只要名称里存在即被排除，大小写不敏感
     #[serde(default)]
     pub black_list: Vec<String>,
 }
@@ -161,10 +166,15 @@ pub enum ScanParseError {
     FileTypeNotFound(String),
     #[error("base dir error: {0}")]
     BaseDirError(#[from] BaseDirError),
-    #[error("get abs path failed, base: {base}, path: {path}")]
+    #[error("env var not found: {0}")]
+    EnvVarNotFound(#[from] env::VarError),
+    #[error(
+        "get abs path failed, base_path: {base_path}, env_path: {env_path}, resolved_path: {resolved_path}"
+    )]
     AbsPathFailed {
-        base: String,
-        path: String,
+        base_path: String,
+        env_path: String,
+        resolved_path: String,
         #[source]
         source: std::io::Error,
     },
@@ -176,6 +186,7 @@ impl LauncherScanConfig {
             max_depth: 1,
             follow_links: false,
             base_path: Into::<&str>::into(BaseDirectory::Home).to_string(),
+            env_path: "".to_string(),
             path: "./".to_string(),
             target_types: vec![
                 Into::<&str>::into(FileType::File).to_string(),
@@ -188,19 +199,24 @@ impl LauncherScanConfig {
     }
 
     pub(super) fn resolve_path(&self) -> Result<PathBuf, ScanParseError> {
-        let base = self.base_path.trim();
+        let base_path = self.base_path.trim();
+        let env_path = self.env_path.trim();
         let path = self.path.trim();
 
-        let resolved = if base.is_empty() {
-            PathBuf::from(path)
-        } else {
-            let base_dir = BaseDirectory::resolve_base(base)?;
+        let resolved = if !base_path.is_empty() {
+            let base_dir = BaseDirectory::resolve_base(base_path)?;
             base_dir.join(path)
+        } else if !env_path.is_empty() {
+            let env_dir = env::var(env_path)?;
+            PathBuf::from(env_dir).join(path)
+        } else {
+            PathBuf::from(path)
         };
 
-        path::absolute(resolved).map_err(|e| ScanParseError::AbsPathFailed {
-            base: base.to_string(),
-            path: path.to_string(),
+        path::absolute(&resolved).map_err(|e| ScanParseError::AbsPathFailed {
+            base_path: base_path.to_string(),
+            env_path: env_path.to_string(),
+            resolved_path: resolved.to_string_lossy().to_string(),
             source: e,
         })
     }
@@ -215,8 +231,16 @@ impl LauncherScanConfig {
 
         Ok(ScanOptions {
             target_types: file_type_bit_mask,
-            name_suffix: self.name_suffix,
-            black_list: self.black_list,
+            name_suffix: self
+                .name_suffix
+                .iter()
+                .map(|s| s.to_ascii_lowercase())
+                .collect(),
+            black_list: self
+                .black_list
+                .iter()
+                .map(|s| s.to_ascii_lowercase())
+                .collect(),
         })
     }
 }
@@ -293,6 +317,8 @@ fn is_match(file_type: Option<FileType>, file_name: &str, options: &ScanOptions)
     } else {
         return false;
     }
+
+    let file_name = file_name.to_ascii_lowercase();
 
     // 名称后缀条件为空则不检查
     if !options.name_suffix.is_empty() {
