@@ -3,6 +3,8 @@ use std::{path::PathBuf, str::FromStr};
 use strum::{EnumString, IntoStaticStr};
 use thiserror::Error;
 
+use crate::scan::{self, LauncherScanConfig, ScanParseError, ScannedEntry};
+
 pub const DEFAULT_SPLIT_FIELD: &str = "<->";
 
 #[derive(Debug, Default)]
@@ -50,7 +52,7 @@ pub enum LauncherItem {
     },
     /// 文件扫描
     ///
-    /// 持久化格式：`{type} <-> {p1} {p2} <-> {k1} {k2} <-> {name} <-> {json([`LauncherScanConfig`])}`
+    /// 持久化格式：`{type} <-> {p1} {p2} <-> {k1} {k2} <-> {name} <-> {json(scan_conf)}` [`LauncherScanConfig`]
     Scan {
         priority: i16,
         keywords: Vec<String>,
@@ -84,99 +86,120 @@ pub enum LauncherParseError {
         field_name: &'static str,
         value: String,
     },
+    /// 扫描失败
+    #[error("failed to scan: {0}")]
+    FailedScan(#[from] ScanParseError),
+}
+
+#[derive(Debug)]
+pub enum LauncherParsed {
+    None,
+    One(LauncherItem),
+    Vec(Vec<LauncherItem>),
 }
 
 impl LauncherRuntime {
-    pub fn parse_line(&self, line: &str) -> Result<Option<LauncherItem>, LauncherParseError> {
+    pub fn parse_line(&self, line: &str) -> Result<LauncherParsed, LauncherParseError> {
         let fields = split_fields(line, &self.field_split_tag);
         if fields.is_empty() {
-            return Ok(None);
+            return Ok(LauncherParsed::None);
         }
 
         let item_type_str = fields[0];
         let item_type = LauncherItemType::from_str(item_type_str)
             .map_err(|_| LauncherParseError::UnknownType(item_type_str.to_string()))?;
 
-        let item: LauncherItem = match item_type {
-            LauncherItemType::Sys => {
-                check_field_num(&fields, 3, line)?;
-                let priority = parse_priority(fields[1])?;
-                let keywords = split_keywords(fields[2]);
-                let name = fields[3].to_string();
-                LauncherItem::Sys {
-                    priority,
-                    keywords,
-                    name,
-                }
-            }
-            LauncherItemType::Cmd => {
-                check_field_num(&fields, 5, line)?;
-                let priority = parse_priority(fields[1])?;
-                let keywords = split_keywords(fields[2]);
-                let name = fields[3].to_string();
-                let program = fields[4].to_string();
-                let args_json = fields[5];
-                let args: Vec<String> = serde_json::from_str(args_json).map_err(|_| {
-                    LauncherParseError::FailedDeserializeField {
-                        field_name: "cmd_args",
-                        value: args_json.to_string(),
+        let item: LauncherItem =
+            match item_type {
+                LauncherItemType::Sys => {
+                    check_field_num(&fields, 3, line)?;
+                    let priority = parse_priority(fields[1])?;
+                    let keywords = split_keywords(fields[2]);
+                    let name = fields[3].to_string();
+                    LauncherItem::Sys {
+                        priority,
+                        keywords,
+                        name,
                     }
-                })?;
-                LauncherItem::Cmd {
-                    priority,
-                    keywords,
-                    name,
-                    program,
-                    args,
                 }
-            }
-            LauncherItemType::Web => {
-                check_field_num(&fields, 4, line)?;
-                let priority = parse_priority(fields[1])?;
-                let keywords = split_keywords(fields[2]);
-                let name = fields[3].to_string();
-                let url = fields[4].to_string();
-                LauncherItem::Web {
-                    priority,
-                    keywords,
-                    name,
-                    url,
-                }
-            }
-            LauncherItemType::Scan => {
-                check_field_num(&fields, 4, line)?;
-                let priority_chain = parse_priority_chain(fields[1])?;
-                let keywords = split_keywords(fields[2]);
-                let name = fields[3].to_string();
-                let scan_config_json = fields[4];
-                todo!()
-            }
-            LauncherItemType::Snip => {
-                check_field_num(&fields, 4, line)?;
-                let priority = parse_priority(fields[1])?;
-                let keywords = split_keywords(fields[2]);
-                let name = fields[3].to_string();
-                let snippets_json = fields[4];
-                let snippets: String = serde_json::from_str(snippets_json).map_err(|_| {
-                    LauncherParseError::FailedDeserializeField {
-                        field_name: "snip_snippets",
-                        value: snippets_json.to_string(),
+                LauncherItemType::Cmd => {
+                    check_field_num(&fields, 5, line)?;
+                    let priority = parse_priority(fields[1])?;
+                    let keywords = split_keywords(fields[2]);
+                    let name = fields[3].to_string();
+                    let program = fields[4].to_string();
+                    let args_json = fields[5];
+                    let args: Vec<String> = serde_json::from_str(args_json).map_err(|_| {
+                        LauncherParseError::FailedDeserializeField {
+                            field_name: "cmd_args",
+                            value: args_json.to_string(),
+                        }
+                    })?;
+                    LauncherItem::Cmd {
+                        priority,
+                        keywords,
+                        name,
+                        program,
+                        args,
                     }
-                })?;
-                LauncherItem::Snip {
-                    priority,
-                    keywords,
-                    name,
-                    snippets,
                 }
-            }
-        };
+                LauncherItemType::Web => {
+                    check_field_num(&fields, 4, line)?;
+                    let priority = parse_priority(fields[1])?;
+                    let keywords = split_keywords(fields[2]);
+                    let name = fields[3].to_string();
+                    let url = fields[4].to_string();
+                    LauncherItem::Web {
+                        priority,
+                        keywords,
+                        name,
+                        url,
+                    }
+                }
+                LauncherItemType::Scan => {
+                    check_field_num(&fields, 4, line)?;
+                    let priority_chain = parse_priority_chain(fields[1])?;
+                    let keywords = split_keywords(fields[2]);
+                    let name = fields[3].to_string();
+                    let scan_conf_json = fields[4];
+                    let scan_conf: LauncherScanConfig = serde_json::from_str(scan_conf_json)
+                        .map_err(|_| LauncherParseError::FailedDeserializeField {
+                            field_name: "scan_conf",
+                            value: scan_conf_json.to_string(),
+                        })?;
+                    return Ok(LauncherParsed::Vec(do_scan(
+                        priority_chain,
+                        keywords,
+                        name,
+                        scan_conf,
+                    )?));
+                }
+                LauncherItemType::Snip => {
+                    check_field_num(&fields, 4, line)?;
+                    let priority = parse_priority(fields[1])?;
+                    let keywords = split_keywords(fields[2]);
+                    let name = fields[3].to_string();
+                    let snippets_json = fields[4];
+                    let snippets: String = serde_json::from_str(snippets_json).map_err(|_| {
+                        LauncherParseError::FailedDeserializeField {
+                            field_name: "snip_snippets",
+                            value: snippets_json.to_string(),
+                        }
+                    })?;
+                    LauncherItem::Snip {
+                        priority,
+                        keywords,
+                        name,
+                        snippets,
+                    }
+                }
+            };
 
-        Ok(Some(item))
+        Ok(LauncherParsed::One(item))
     }
 }
 
-fn check_field_num(fields: &Vec<&str>, num: usize, line: &str) -> Result<(), LauncherParseError> {
+fn check_field_num(fields: &[&str], num: usize, line: &str) -> Result<(), LauncherParseError> {
     // 第一个是 type 不算在内
     let actual_num = fields.len() - 1;
     if actual_num != num {
@@ -188,7 +211,7 @@ fn check_field_num(fields: &Vec<&str>, num: usize, line: &str) -> Result<(), Lau
     }
 }
 
-fn split_fields<'a, 'b>(line: &'a str, opt_tag: &'b Option<String>) -> Vec<&'a str> {
+fn split_fields<'a>(line: &'a str, opt_tag: &Option<String>) -> Vec<&'a str> {
     let pat = if let Some(opt_tag) = opt_tag {
         let opt_tag = opt_tag.trim();
         if !opt_tag.is_empty() {
@@ -233,4 +256,54 @@ fn priority_at(chain: &[i16], depth: usize) -> i16 {
         .or_else(|| chain.last())
         .copied()
         .unwrap_or(0)
+}
+
+fn do_scan(
+    priority_chain: Vec<i16>,
+    keywords: Vec<String>,
+    name: String,
+    conf: LauncherScanConfig,
+) -> Result<Vec<LauncherItem>, LauncherParseError> {
+    let mut ll: Vec<LauncherItem> = Vec::new();
+
+    let root = conf.resolve_path()?;
+    let max_depth = conf.max_depth;
+    let follow_links = conf.follow_links;
+
+    let scan_opt = conf.gen_scan_opt()?;
+    let entries = scan::scan_path(root, max_depth, follow_links, &scan_opt);
+
+    for entry in entries {
+        let ScannedEntry {
+            file_name,
+            path,
+            depth,
+        } = entry;
+        let priority = priority_at(&priority_chain, depth);
+
+        let item = if depth == 0 {
+            LauncherItem::Scan {
+                priority,
+                keywords: keywords.clone(),
+                name: name.clone(),
+                path,
+            }
+        } else {
+            let mut keywords = keywords.clone();
+            keywords.push(file_name.clone());
+            let mut name = name.clone();
+            name.push_str(": ");
+            name.push_str(&file_name);
+            LauncherItem::Scan {
+                priority,
+                keywords,
+                name,
+                path,
+            }
+        };
+
+        ll.push(item);
+    }
+
+    Ok(ll)
 }
