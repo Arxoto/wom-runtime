@@ -69,16 +69,12 @@ impl LauncherItemType {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LauncherItem {
     /// 系统控制
-    ///
-    /// 持久化格式：`{type} <-> {priority} <-> {k1} {k2} <-> {name}`
     Sys {
         priority: i16,
         keywords: Vec<String>,
         name: String,
     },
     /// 执行命令
-    ///
-    /// 持久化格式：`{type} <-> {priority} <-> {k1} {k2} <-> {name} <-> {program} <-> {json(args)}`
     Cmd {
         priority: i16,
         keywords: Vec<String>,
@@ -87,8 +83,6 @@ pub enum LauncherItem {
         args: Vec<String>,
     },
     /// 网页
-    ///
-    /// 持久化格式：`{type} <-> {priority} <-> {k1} {k2} <-> {name} <-> {url}`
     Web {
         priority: i16,
         keywords: Vec<String>,
@@ -96,8 +90,6 @@ pub enum LauncherItem {
         url: String,
     },
     /// 文件扫描
-    ///
-    /// 持久化格式：`{type} <-> {p1} {p2} <-> {k1} {k2} <-> {name} <-> {json(scan_conf)}` [`LauncherScanConfig`]
     Scan {
         priority: i16,
         keywords: Vec<String>,
@@ -105,8 +97,6 @@ pub enum LauncherItem {
         path: PathBuf,
     },
     /// 片段
-    ///
-    /// 持久化格式：`{type} <-> {priority} <-> {k1} {k2} <-> {name} <-> {json(snippets)}`
     Snip {
         priority: i16,
         keywords: Vec<String>,
