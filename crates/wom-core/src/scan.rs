@@ -335,4 +335,9 @@ mod tests {
         assert!(!bit_mask.has(FileType::Dir));
         assert!(bit_mask.has(FileType::Symlink));
     }
+
+    #[test]
+    fn test_is_match() {
+        // todo
+    }
 }
