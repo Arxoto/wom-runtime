@@ -204,15 +204,16 @@ input `/{command} [param]` to execute command;
     `/n` goto next page
     `/N` goto prev page
     `/r [param]` to run with param if exist
+    `/q` to quit
     ``
 "#;
         println!("{}", help);
     }
 
-    fn run_input(&mut self, line: &str) {
+    fn run_input(&mut self, line: &str) -> bool {
         let line: Vec<&str> = line.split_whitespace().collect();
         if line.is_empty() {
-            return;
+            return false;
         }
 
         let first = line[0];
@@ -221,14 +222,14 @@ input `/{command} [param]` to execute command;
             self.search(k_input);
             self.print_page();
 
-            return;
+            return false;
         }
         let command = &first[1..];
         let params = &line[1..];
-        self.run_cmd(command, params);
+        return self.run_cmd(command, params);
     }
 
-    fn run_cmd(&mut self, command: &str, params: &[&str]) {
+    fn run_cmd(&mut self, command: &str, params: &[&str]) -> bool {
         match command {
             "help" => CliEngine::print_help(),
             "search" => {
@@ -249,8 +250,12 @@ input `/{command} [param]` to execute command;
             "r" => {
                 todo!()
             }
+            "q" => {
+                return true;
+            }
             _ => {}
         }
+        return false;
     }
 }
 
@@ -292,7 +297,11 @@ fn main() -> Result<()> {
                 if command.is_empty() {
                     continue;
                 }
-                cli_engine.run_input(command);
+                let will_quit = cli_engine.run_input(command);
+                if will_quit {
+                    println!("\nbye!");
+                    return Ok(());
+                }
             }
         }
     }
