@@ -144,7 +144,7 @@ pub enum LauncherParsed {
 impl LauncherRuntime {
     pub fn parse_line(&self, line: &str) -> Result<LauncherParsed, LauncherParseError> {
         let fields = split_fields(line, &self.field_split_tag);
-        if fields.is_empty() {
+        if fields.len() <= 1 {
             return Ok(LauncherParsed::None);
         }
 
@@ -201,13 +201,18 @@ impl LauncherRuntime {
                     let priority = parse_priority(fields[1])?;
                     let keywords = split_keywords(fields[2]);
                     let name = fields[3].to_string();
-                    let snippets_json = fields[4];
-                    let snippets: String = serde_json::from_str(snippets_json).map_err(|_| {
-                        LauncherParseError::FailedDeserializeField {
-                            field_name: "snip_snippets",
-                            value: snippets_json.to_string(),
-                        }
-                    })?;
+                    let snippets_raw = fields[4];
+                    let snippets: String = if !snippets_raw.starts_with('"') {
+                        snippets_raw.to_string()
+                    } else {
+                        let snippets_json = snippets_raw;
+                        serde_json::from_str(snippets_json).map_err(|_| {
+                            LauncherParseError::FailedDeserializeField {
+                                field_name: "snip_snippets",
+                                value: snippets_json.to_string(),
+                            }
+                        })?
+                    };
                     LauncherItem::Snip {
                         priority,
                         keywords,
