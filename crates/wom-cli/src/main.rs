@@ -272,6 +272,7 @@ input `<command> [param]` to execute command;
     `{g|goto} <page_number>` goto page
     `{.|r|run} [id [param]]` to run with param if exists, default id is 0
     `<id> [param]`         to run with param if exists
+    `ahk` print ahk script which "Global-hotkey to focus this cli window"
     `{q|quit}` to quit
 "#;
         println!("{}", help);
@@ -325,6 +326,12 @@ input `<command> [param]` to execute command;
                 } else {
                     println!("`goto` command need a <usize> param to go");
                 }
+            }
+            "ahk" => {
+                println!(
+                    "\n===========================\n\n{}\n\n===========================\n",
+                    include_str!("../global_hotkey.ahk")
+                )
             }
             "q" | "quit" => {
                 return true;
