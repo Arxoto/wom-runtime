@@ -1,3 +1,5 @@
+mod clipboard;
+
 use std::{
     fs::{self, File},
     io::{self, BufRead, BufReader, Write},
@@ -12,6 +14,8 @@ use wom_core::{
     runner_helper, search,
 };
 
+use crate::clipboard::{Clipboard, ClipboardError};
+
 const DISPLAY_LINES_IN_PAGE: usize = 10;
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
@@ -19,6 +23,7 @@ struct Config {
     #[serde(default)]
     launcher_manifest: String,
     field_split_tag: Option<String>,
+    param_placeholder_tag: Option<String>,
     display_lines_in_page: usize,
 }
 
@@ -27,6 +32,7 @@ impl Default for Config {
         Self {
             launcher_manifest: Default::default(),
             field_split_tag: Default::default(),
+            param_placeholder_tag: Default::default(),
             display_lines_in_page: DISPLAY_LINES_IN_PAGE,
         }
     }
@@ -71,6 +77,7 @@ impl Config {
     fn gen_runtime(&self) -> LauncherRuntime {
         LauncherRuntime {
             field_split_tag: self.field_split_tag.clone(),
+            param_placeholder_tag: self.param_placeholder_tag.clone(),
         }
     }
 }
@@ -109,11 +116,15 @@ fn load_launcher_items(
 }
 
 struct CliEngine {
+    launcher_runtime: LauncherRuntime,
+
     items: Vec<LauncherItem>,
     search_k: Option<String>,
     searched_indexs: Vec<usize>,
     display_current_page: usize,
     display_lines_in_page: usize,
+
+    clipboard: Clipboard,
 }
 
 impl CliEngine {
@@ -122,12 +133,41 @@ impl CliEngine {
         let mut launcher_runtime = config.gen_runtime();
         let items = load_launcher_items(launcher_manifest_path, &mut launcher_runtime)?;
         Ok(CliEngine {
+            launcher_runtime,
             items,
             search_k: None,
             searched_indexs: Vec::new(),
             display_current_page: 0,
             display_lines_in_page: config.display_lines_in_page,
+            clipboard: Clipboard::default(),
         })
+    }
+
+    fn cleanup(&self) {
+        self.clipboard.cleanup();
+    }
+
+    fn execute(&self, item: &LauncherItem, params: &[&str]) -> std::result::Result<(), CliError> {
+        match item {
+            LauncherItem::Sys { name, .. } => Err(CliError::UnknownSystemAction(name.to_string())),
+            LauncherItem::Web { url, .. } => {
+                println!("open web url ...");
+                let s = url.clone();
+                let s = &self.launcher_runtime.replace_param(s, params);
+                open::that(s).map_err(|e| CliError::FailedOpen(url.clone(), e))
+            }
+            LauncherItem::Scan { path, .. } => {
+                println!("open path ...");
+                open::that(path)
+                    .map_err(|e| CliError::FailedOpen(path.to_string_lossy().into_owned(), e))
+            }
+            LauncherItem::Snip { snippets, .. } => {
+                println!("clipboard write_text ...");
+                let s = snippets.clone();
+                let s = &self.launcher_runtime.replace_param(s, params);
+                Ok(self.clipboard.write_text(s)?)
+            }
+        }
     }
 
     fn research(&mut self) {
@@ -196,7 +236,7 @@ impl CliEngine {
             return;
         };
 
-        println!("{:<4}  {:<30}    {}", "id", "name", "desc");
+        println!("{:<6}  {:<6}  {:<50}    desc", "id", "type", "name");
         for (id, index) in item_index_list.iter().enumerate() {
             let index = *index;
             let Some(item) = self.items.get(index) else {
@@ -206,11 +246,15 @@ impl CliEngine {
                 LauncherItem::Sys { .. } => "",
                 LauncherItem::Web { url, .. } => url,
                 LauncherItem::Scan { path, .. } => &path.to_string_lossy(),
-                LauncherItem::Snip { snippets, .. } => {
-                    &snippets.replace("\n", "\n                                | ")
-                }
+                LauncherItem::Snip { snippets, .. } => &snippets.replace("\n", "\n             | "),
             };
-            println!("{:<4}  {:<30}    {}", id, item.get_name(), desc);
+            println!(
+                "{:<6}  {:<6}  {:<50}    {}",
+                id,
+                item.get_type(),
+                item.get_name(),
+                desc
+            );
         }
 
         println!("\n>>>>>>>>>      End of this page      <<<<<<<<<\n");
@@ -240,8 +284,7 @@ input `/<command> [param]` to execute command;
         }
 
         let first = line[0];
-        if first.starts_with("/") {
-            let command = &first[1..];
+        if let Some(command) = first.strip_prefix("/") {
             let params = &line[1..];
             self.run_cmd(command, params)
         } else if first.starts_with("?") {
@@ -260,7 +303,7 @@ input `/<command> [param]` to execute command;
             "h" | "help" => CliEngine::print_help(),
             "s" | "search" => {
                 self.research();
-                if let Some(k_input) = params.get(0) {
+                if let Some(k_input) = params.first() {
                     self.search(k_input);
                     self.print_page();
                 } else {
@@ -279,7 +322,7 @@ input `/<command> [param]` to execute command;
                 self.print_page();
             }
             "g" | "goto" => {
-                if let Some(goto_page) = params.get(0) {
+                if let Some(goto_page) = params.first() {
                     if let Ok(goto_page) = goto_page.parse::<usize>() {
                         self.goto_page(goto_page);
                         self.print_page();
@@ -291,7 +334,10 @@ input `/<command> [param]` to execute command;
                 }
             }
             "" | "r" | "run" => {
-                let id = params.get(0).map(|id| id.parse::<usize>()).unwrap_or(Ok(0));
+                let id = params
+                    .first()
+                    .map(|id| id.parse::<usize>())
+                    .unwrap_or(Ok(0));
                 if let Ok(id) = id {
                     let page = self.display_current_page;
                     let offset = page * self.display_lines_in_page;
@@ -301,9 +347,13 @@ input `/<command> [param]` to execute command;
                     if let Some(index) = index {
                         let index = *index;
                         if let Some(item) = self.items.get(index) {
-                            let params = params.get(1..);
                             let name = item.get_name();
-                            println!("will run item: {name}");
+                            println!("run item: {name} ...");
+                            let params = params.get(1..).unwrap_or(&[]);
+                            match self.execute(item, params) {
+                                Ok(_) => println!("executed successfully!"),
+                                Err(e) => println!("failed to execute: {e}"),
+                            }
                         } else {
                             println!("error: item not found, index {index}");
                         }
@@ -333,6 +383,12 @@ input `/<command> [param]` to execute command;
 enum CliError {
     #[error("home dir not found")]
     HomeNotFound,
+    #[error("unknown system action: {0}")]
+    UnknownSystemAction(String),
+    #[error("failed open: {0}")]
+    FailedOpen(String, #[source] std::io::Error),
+    #[error("failed clipboard")]
+    FailedClipboard(#[from] ClipboardError),
 }
 
 fn main() -> Result<()> {
@@ -342,7 +398,7 @@ fn main() -> Result<()> {
     println!("hello!");
 
     ctrlc::set_handler(|| {
-        println!("\nquit!");
+        println!("\nforce quit!");
         std::process::exit(130);
     })?;
 
@@ -359,8 +415,7 @@ fn main() -> Result<()> {
         match reader.read_line(&mut input)? {
             0 => {
                 // EOF：Unix 下 Ctrl+D
-                println!("\nbye!");
-                return Ok(());
+                break;
             }
             _ => {
                 let command = input.trim();
@@ -369,10 +424,13 @@ fn main() -> Result<()> {
                 }
                 let will_quit = cli_engine.run_input(command);
                 if will_quit {
-                    println!("\nbye!");
-                    return Ok(());
+                    break;
                 }
             }
         }
     }
+
+    println!("\nbye!");
+    cli_engine.cleanup();
+    Ok(())
 }

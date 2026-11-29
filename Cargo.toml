@@ -16,6 +16,6 @@ dirs = "7.0"
 walkdir = "2.5"
 percent-encoding = "2.3"
 ctrlc = "3.5"
-arboard = "3.7"
+arboard = { version = "3.7", features = ["wayland-data-control"] }
 open = { version = "5.4", features = ["shellexecute-on-windows"] }
 wom-core = { path = "crates/wom-core" }

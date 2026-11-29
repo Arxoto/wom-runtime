@@ -1,4 +1,4 @@
-use std::{path::PathBuf, str::FromStr};
+use std::{fmt::Display, path::PathBuf, str::FromStr};
 
 use strum::{EnumIter, EnumString, IntoStaticStr};
 use thiserror::Error;
@@ -9,10 +9,12 @@ use crate::{
 };
 
 pub const DEFAULT_SPLIT_FIELD: &str = "<->";
+pub const DEFAULT_PARAM_PLACEHOLDER: &str = "{}";
 
 #[derive(Debug, Default)]
 pub struct LauncherRuntime {
     pub field_split_tag: Option<String>,
+    pub param_placeholder_tag: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, EnumIter, EnumString, IntoStaticStr)]
@@ -21,6 +23,13 @@ pub enum LauncherItemType {
     Web,
     Scan,
     Snip,
+}
+
+impl Display for LauncherItemType {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let name: &str = self.into();
+        name.fmt(f)
+    }
 }
 
 impl LauncherItemType {
@@ -89,6 +98,14 @@ pub enum LauncherItem {
 }
 
 impl LauncherItem {
+    pub fn get_type(&self) -> LauncherItemType {
+        match self {
+            LauncherItem::Sys { .. } => LauncherItemType::Sys,
+            LauncherItem::Web { .. } => LauncherItemType::Web,
+            LauncherItem::Scan { .. } => LauncherItemType::Scan,
+            LauncherItem::Snip { .. } => LauncherItemType::Snip,
+        }
+    }
     pub fn get_priority(&self) -> i16 {
         match self {
             LauncherItem::Sys { priority, .. } => *priority,
@@ -150,8 +167,42 @@ pub enum LauncherParsed {
 }
 
 impl LauncherRuntime {
+    pub fn init_tag(&mut self) {
+        self.field_split_tag = None;
+        self.param_placeholder_tag = None;
+    }
+
+    fn get_tag_by_default<'a>(opt_tag: &'a Option<String>, default_tag: &'a str) -> &'a str {
+        if let Some(opt_tag) = opt_tag {
+            let opt_tag = opt_tag.trim();
+            if !opt_tag.is_empty() {
+                opt_tag
+            } else {
+                default_tag
+            }
+        } else {
+            default_tag
+        }
+    }
+
+    fn get_field_split_tag(&self) -> &str {
+        Self::get_tag_by_default(&self.field_split_tag, DEFAULT_SPLIT_FIELD)
+    }
+
+    fn get_param_placeholder_tag(&self) -> &str {
+        Self::get_tag_by_default(&self.param_placeholder_tag, DEFAULT_PARAM_PLACEHOLDER)
+    }
+
+    pub fn replace_param(&self, mut content: String, params: &[&str]) -> String {
+        let tag = self.get_param_placeholder_tag();
+        for param in params {
+            content = content.replacen(tag, param, 1);
+        }
+        content
+    }
+
     pub fn parse_line(&self, line: &str) -> Result<LauncherParsed, LauncherParseError> {
-        let fields = split_fields(line, &self.field_split_tag);
+        let fields = split_fields(line, self.get_field_split_tag());
         if fields.len() <= 1 {
             return Ok(LauncherParsed::None);
         }
@@ -246,17 +297,7 @@ fn check_field_num(fields: &[&str], num: usize, line: &str) -> Result<(), Launch
     }
 }
 
-fn split_fields<'a>(line: &'a str, opt_tag: &Option<String>) -> Vec<&'a str> {
-    let pat = if let Some(opt_tag) = opt_tag {
-        let opt_tag = opt_tag.trim();
-        if !opt_tag.is_empty() {
-            opt_tag
-        } else {
-            DEFAULT_SPLIT_FIELD
-        }
-    } else {
-        DEFAULT_SPLIT_FIELD
-    };
+fn split_fields<'a>(line: &'a str, pat: &str) -> Vec<&'a str> {
     line.trim().split(pat).map(|s| s.trim()).collect()
 }
 

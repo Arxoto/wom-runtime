@@ -216,7 +216,7 @@ impl LauncherScanConfig {
         path::absolute(&resolved).map_err(|e| ScanParseError::AbsPathFailed {
             base_path: base_path.to_string(),
             env_path: env_path.to_string(),
-            resolved_path: resolved.to_string_lossy().to_string(),
+            resolved_path: resolved.to_string_lossy().into_owned(),
             source: e,
         })
     }
