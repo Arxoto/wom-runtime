@@ -193,10 +193,10 @@ impl LauncherRuntime {
         Self::get_tag_by_default(&self.param_placeholder_tag, DEFAULT_PARAM_PLACEHOLDER)
     }
 
-    pub fn replace_param(&self, mut content: String, params: &[&str]) -> String {
+    pub fn replace_params(&self, mut content: String, params: &[impl AsRef<str>]) -> String {
         let tag = self.get_param_placeholder_tag();
         for param in params {
-            content = content.replacen(tag, param, 1);
+            content = content.replacen(tag, param.as_ref(), 1);
         }
         content
     }
