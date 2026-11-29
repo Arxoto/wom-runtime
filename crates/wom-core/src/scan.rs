@@ -164,9 +164,9 @@ pub struct LauncherScanConfig {
 pub enum ScanParseError {
     #[error("file type not found: {0}")]
     FileTypeNotFound(String),
-    #[error("base dir error: {0}")]
+    #[error("base dir error")]
     BaseDirError(#[from] BaseDirError),
-    #[error("env var not found: {0}")]
+    #[error("env var not found")]
     EnvVarNotFound(#[from] env::VarError),
     #[error(
         "get abs path failed, base_path: {base_path}, env_path: {env_path}, resolved_path: {resolved_path}"

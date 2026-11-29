@@ -138,7 +138,7 @@ pub enum LauncherParseError {
         value: String,
     },
     /// 扫描失败
-    #[error("failed to scan: {0}")]
+    #[error("failed to scan")]
     FailedScan(#[from] ScanParseError),
 }
 
