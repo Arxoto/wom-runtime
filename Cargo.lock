@@ -1069,7 +1069,7 @@ dependencies = [
 
 [[package]]
 name = "wom-cli"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "arboard",
@@ -1086,7 +1086,7 @@ dependencies = [
 
 [[package]]
 name = "wom-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "dirs",
  "percent-encoding",

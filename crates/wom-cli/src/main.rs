@@ -4,6 +4,7 @@ use std::{
     fs::{self, File},
     io::{self, BufRead, BufReader, Write},
     path::{Path, PathBuf},
+    str::FromStr,
 };
 
 use anyhow::Result;
@@ -13,6 +14,7 @@ use thiserror::Error;
 use wom_core::{
     launcher::{LauncherItem, LauncherItemType, LauncherRuntime},
     runner_helper, search,
+    sys_action::{SysAction, SysActionHandler},
 };
 
 use crate::clipboard::{Clipboard, ClipboardError};
@@ -123,6 +125,7 @@ fn load_launcher_items(
 
 struct CliEngine {
     launcher_runtime: LauncherRuntime,
+    sys_action_handler: SysActionHandler,
 
     items: Vec<LauncherItem>,
     search_k: Option<String>,
@@ -141,6 +144,7 @@ impl CliEngine {
         let items = load_launcher_items(launcher_manifest_path, &mut launcher_runtime)?;
         Ok(CliEngine {
             launcher_runtime,
+            sys_action_handler: Default::default(),
             items,
             search_k: None,
             searched_indexs: Vec::new(),
@@ -153,35 +157,6 @@ impl CliEngine {
 
     fn cleanup(&self) {
         self.clipboard.cleanup();
-    }
-
-    fn execute(&self, item: &LauncherItem, params: &[&str]) -> std::result::Result<(), CliError> {
-        match item {
-            LauncherItem::Sys { name, .. } => Err(CliError::UnknownSystemAction(name.to_string())),
-            LauncherItem::Web { url, .. } => {
-                println!("open web url ...");
-                let params: Vec<String> = params
-                    .iter()
-                    .copied()
-                    .map(runner_helper::encode_percent)
-                    .collect();
-                let params = &params;
-                let s = url.clone();
-                let s = &self.launcher_runtime.replace_params(s, params);
-                open::that(s).map_err(|e| CliError::FailedOpen(url.clone(), e))
-            }
-            LauncherItem::Scan { path, .. } => {
-                println!("open path ...");
-                open::that(path)
-                    .map_err(|e| CliError::FailedOpen(path.to_string_lossy().into_owned(), e))
-            }
-            LauncherItem::Snip { snippets, .. } => {
-                println!("clipboard write_text ...");
-                let s = snippets.clone();
-                let s = &self.launcher_runtime.replace_params(s, params);
-                Ok(self.clipboard.write_text(s)?)
-            }
-        }
     }
 
     fn research(&mut self) {
@@ -408,7 +383,42 @@ input `<command> [param]` to execute command;
                 if let Some(item) = self.items.get(index) {
                     let name = item.get_name();
                     println!("run item: < {name} > ...");
-                    match self.execute(item, params) {
+                    let result: Result<(), CliError> = match item {
+                        LauncherItem::Sys { name, .. } => {
+                            if let Ok(sys_action) = SysAction::from_str(name) {
+                                self.sys_action_handler
+                                    .execute(sys_action)
+                                    .map_err(|e| e.into())
+                            } else {
+                                Err(CliError::UnknownSystemAction(name.to_string()))
+                            }
+                        }
+                        LauncherItem::Web { url, .. } => {
+                            println!("open web url ...");
+                            let params: Vec<String> = params
+                                .iter()
+                                .copied()
+                                .map(runner_helper::encode_percent)
+                                .collect();
+                            let params = &params;
+                            let s = url.clone();
+                            let s = &self.launcher_runtime.replace_params(s, params);
+                            open::that(s).map_err(|e| CliError::FailedOpen(url.clone(), e))
+                        }
+                        LauncherItem::Scan { path, .. } => {
+                            println!("open path ...");
+                            open::that(path).map_err(|e| {
+                                CliError::FailedOpen(path.to_string_lossy().into_owned(), e)
+                            })
+                        }
+                        LauncherItem::Snip { snippets, .. } => {
+                            println!("clipboard write_text ...");
+                            let s = snippets.clone();
+                            let s = &self.launcher_runtime.replace_params(s, params);
+                            self.clipboard.write_text(s).map_err(|e| e.into())
+                        }
+                    };
+                    match result {
                         Ok(_) => println!("executed successfully!"),
                         Err(e) => println!("failed to execute: {e}"),
                     }
@@ -434,6 +444,8 @@ enum CliError {
     HomeNotFound,
     #[error("unknown system action: {0}")]
     UnknownSystemAction(String),
+    #[error(transparent)]
+    WomLibError(#[from] wom_core::Error),
     #[error("failed open: {0}")]
     FailedOpen(String, #[source] std::io::Error),
     #[error("failed clipboard")]
