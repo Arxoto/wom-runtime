@@ -7,6 +7,10 @@ use crate::launcher::LauncherParseError;
 pub enum Error {
     #[error(transparent)]
     LauncherError(#[from] LauncherParseError),
+
+    #[cfg(windows)]
+    #[error(transparent)]
+    WindowsError(#[from] windows::core::Error),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

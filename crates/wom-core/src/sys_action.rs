@@ -1,17 +1,6 @@
-//! 系统能力
-//!
-//! ## Windows
-//!
-//! 基于 `windows` 库，需要用到的 API 依赖哪些 Feature ，详见 <https://microsoft.github.io/windows-rs/features/>
-
 use strum::{EnumIter, EnumString, IntoStaticStr};
-use windows::{
-    Win32::{
-        System::Power::SetSuspendState,
-        UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_HIDE},
-    },
-    core::{BOOL, w},
-};
+
+use crate::{Result, platform};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, EnumIter, EnumString, IntoStaticStr)]
 pub enum SysAction {
@@ -27,26 +16,64 @@ pub enum SysAction {
     /// 睡眠
     #[cfg(windows)]
     SysSleep,
-    // 保持唤醒
-    // 屏幕关闭
+    /// 保持唤醒
+    #[cfg(windows)]
+    KeepAwake,
+    /// 取消保持唤醒
+    #[cfg(windows)]
+    CancelKeepAwake,
+    /// 屏幕关闭
+    #[cfg(windows)]
+    TurnOffMonitors,
 }
 
-pub fn execute(action: SysAction) {
-    match action {
-        SysAction::SysShutdown => unsafe {
-            //间接执行，无需提升进程权限
-            ShellExecuteW(None, None, w!("shutdown"), w!("/s /t 0"), None, SW_HIDE);
-        },
-        SysAction::SysRestart => unsafe {
-            ShellExecuteW(None, None, w!("shutdown"), w!("/r /t 0"), None, SW_HIDE);
-        },
-        SysAction::SysHibernate => unsafe {
-            ShellExecuteW(None, None, w!("shutdown"), w!("/h"), None, SW_HIDE);
-            // SetSuspendState(BOOL(1).into(), BOOL(0).into(), BOOL(0).into());
-        },
-        SysAction::SysSleep => unsafe {
-            // todo 待测试
-            SetSuspendState(BOOL(0).into(), BOOL(0).into(), BOOL(0).into());
-        },
+#[derive(Debug, Default)]
+pub struct SysActionHandler {
+    #[cfg(windows)]
+    keep_awake: Option<platform::KeepAwake>,
+}
+
+impl SysActionHandler {
+    pub fn execute(&mut self, action: SysAction) -> Result<()> {
+        match action {
+            #[cfg(windows)]
+            SysAction::SysShutdown => {
+                platform::shutdown();
+            }
+            #[cfg(windows)]
+            SysAction::SysRestart => {
+                platform::restart();
+            }
+            #[cfg(windows)]
+            SysAction::SysHibernate => {
+                platform::hibernate();
+            }
+            #[cfg(windows)]
+            SysAction::SysSleep => {
+                platform::sleep();
+            }
+            #[cfg(windows)]
+            SysAction::KeepAwake => {
+                if self.keep_awake.is_none() {
+                    self.keep_awake = Some(platform::keep_awake()?);
+                }
+            }
+            #[cfg(windows)]
+            SysAction::CancelKeepAwake => {
+                if self.keep_awake.is_some() {
+                    self.keep_awake = None;
+                }
+            }
+            #[cfg(windows)]
+            SysAction::TurnOffMonitors => {
+                platform::turn_off_monitors()?;
+            }
+        }
+        Ok(())
+    }
+
+    #[cfg(windows)]
+    pub fn is_keep_awake(&self) -> bool {
+        self.keep_awake.is_some()
     }
 }
