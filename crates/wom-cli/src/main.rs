@@ -17,6 +17,7 @@ use wom_core::{
 use crate::clipboard::{Clipboard, ClipboardError};
 
 const DISPLAY_LINES_IN_PAGE: usize = 10;
+const DISPLAY_ITEM_NAME_WIDTH: usize = 50;
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 struct Config {
@@ -25,6 +26,7 @@ struct Config {
     field_split_tag: Option<String>,
     param_placeholder_tag: Option<String>,
     display_lines_in_page: usize,
+    display_item_name_width: usize,
 }
 
 impl Default for Config {
@@ -34,6 +36,7 @@ impl Default for Config {
             field_split_tag: Default::default(),
             param_placeholder_tag: Default::default(),
             display_lines_in_page: DISPLAY_LINES_IN_PAGE,
+            display_item_name_width: DISPLAY_ITEM_NAME_WIDTH,
         }
     }
 }
@@ -49,6 +52,7 @@ fn config_dir() -> Result<PathBuf> {
 
 fn load_config() -> Result<Config> {
     let config_file = config_dir()?.join("config.json");
+    println!("use config_file: {}", config_file.to_string_lossy());
     if config_file.exists() {
         let file = File::open(config_file)?;
         let config: Config = serde_json::from_reader(file)?;
@@ -89,6 +93,7 @@ fn load_launcher_items(
     let mut items: Vec<LauncherItem> = Vec::new();
 
     let path = path.as_ref();
+    println!("use launcher-manifest: {}", path.to_string_lossy());
     if !path.exists() {
         let mut file = File::create(path)?;
         file.write_all(runner_helper::recommend_launcher_manifest().as_bytes())?;
@@ -123,6 +128,7 @@ struct CliEngine {
     searched_indexs: Vec<usize>,
     display_current_page: usize,
     display_lines_in_page: usize,
+    display_item_name_width: usize,
 
     clipboard: Clipboard,
 }
@@ -139,6 +145,7 @@ impl CliEngine {
             searched_indexs: Vec::new(),
             display_current_page: 0,
             display_lines_in_page: config.display_lines_in_page,
+            display_item_name_width: config.display_item_name_width,
             clipboard: Clipboard::default(),
         })
     }
@@ -222,6 +229,7 @@ impl CliEngine {
     }
 
     fn print_page(&self) {
+        let formatted_width = self.display_item_name_width;
         let page = self.display_current_page;
         let total = self.searched_indexs.len();
         let l_offset = page * self.display_lines_in_page;
@@ -236,7 +244,10 @@ impl CliEngine {
             return;
         };
 
-        println!("{:<6}  {:<6}  {:<50}    desc", "id", "type", "name");
+        println!(
+            "{:<6}  {:<6}  {:<formatted_width$}    desc",
+            "id", "type", "name"
+        );
         for (id, index) in item_index_list.iter().enumerate() {
             let index = *index;
             let Some(item) = self.items.get(index) else {
@@ -249,7 +260,7 @@ impl CliEngine {
                 LauncherItem::Snip { snippets, .. } => &snippets.replace("\n", "\n             | "),
             };
             println!(
-                "{:<6}  {:<6}  {:<50}    {}",
+                "{:<6}  {:<6}  {:<formatted_width$}    {}",
                 id,
                 item.get_type(),
                 item.get_name(),
