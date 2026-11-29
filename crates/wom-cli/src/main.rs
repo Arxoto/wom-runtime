@@ -159,7 +159,11 @@ impl CliEngine {
             LauncherItem::Sys { name, .. } => Err(CliError::UnknownSystemAction(name.to_string())),
             LauncherItem::Web { url, .. } => {
                 println!("open web url ...");
-                let params: Vec<String> = params.iter().copied().map(runner_helper::encode_percent).collect();
+                let params: Vec<String> = params
+                    .iter()
+                    .copied()
+                    .map(runner_helper::encode_percent)
+                    .collect();
                 let params = &params;
                 let s = url.clone();
                 let s = &self.launcher_runtime.replace_params(s, params);

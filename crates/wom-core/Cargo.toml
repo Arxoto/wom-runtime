@@ -11,3 +11,4 @@ thiserror.workspace = true
 dirs.workspace = true
 walkdir.workspace = true
 percent-encoding.workspace = true
+windows.workspace = true
