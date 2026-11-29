@@ -185,11 +185,11 @@ impl LauncherRuntime {
         }
     }
 
-    fn get_field_split_tag(&self) -> &str {
+    pub fn get_field_split_tag(&self) -> &str {
         Self::get_tag_by_default(&self.field_split_tag, DEFAULT_SPLIT_FIELD)
     }
 
-    fn get_param_placeholder_tag(&self) -> &str {
+    pub fn get_param_placeholder_tag(&self) -> &str {
         Self::get_tag_by_default(&self.param_placeholder_tag, DEFAULT_PARAM_PLACEHOLDER)
     }
 

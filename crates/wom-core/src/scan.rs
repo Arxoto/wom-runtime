@@ -12,8 +12,8 @@ use walkdir::{DirEntry, WalkDir};
 // region: base_dir
 
 /// 基础目录常量
-#[derive(Debug, Clone, Copy, PartialEq, Eq, EnumString, IntoStaticStr)]
-pub enum BaseDirectory {
+#[derive(Debug, Clone, Copy, PartialEq, Eq, EnumIter, EnumString, IntoStaticStr)]
+pub enum BaseDir {
     /// - Linux `$HOME/.config`
     /// - Windows RoamingAppData
     Config,
@@ -49,46 +49,46 @@ pub enum BaseDirError {
     UnknownPath(String),
 }
 
-impl BaseDirectory {
+impl BaseDir {
     pub fn resolve_base(base: &str) -> Result<PathBuf, BaseDirError> {
-        let base_dir = BaseDirectory::from_str(base)
-            .map_err(|_| BaseDirError::TypeNotFound(base.to_string()))?;
+        let base_dir =
+            BaseDir::from_str(base).map_err(|_| BaseDirError::TypeNotFound(base.to_string()))?;
 
         match base_dir {
-            BaseDirectory::Config => {
+            BaseDir::Config => {
                 dirs::config_dir().ok_or_else(|| BaseDirError::UnknownPath(base.to_string()))
             }
-            BaseDirectory::Data => {
+            BaseDir::Data => {
                 dirs::data_dir().ok_or_else(|| BaseDirError::UnknownPath(base.to_string()))
             }
-            BaseDirectory::LocalData => {
+            BaseDir::LocalData => {
                 dirs::data_local_dir().ok_or_else(|| BaseDirError::UnknownPath(base.to_string()))
             }
-            BaseDirectory::Public => {
+            BaseDir::Public => {
                 dirs::public_dir().ok_or_else(|| BaseDirError::UnknownPath(base.to_string()))
             }
-            BaseDirectory::Home => {
+            BaseDir::Home => {
                 dirs::home_dir().ok_or_else(|| BaseDirError::UnknownPath(base.to_string()))
             }
-            BaseDirectory::Desktop => {
+            BaseDir::Desktop => {
                 dirs::desktop_dir().ok_or_else(|| BaseDirError::UnknownPath(base.to_string()))
             }
-            BaseDirectory::Download => {
+            BaseDir::Download => {
                 dirs::download_dir().ok_or_else(|| BaseDirError::UnknownPath(base.to_string()))
             }
-            BaseDirectory::Document => {
+            BaseDir::Document => {
                 dirs::document_dir().ok_or_else(|| BaseDirError::UnknownPath(base.to_string()))
             }
-            BaseDirectory::Picture => {
+            BaseDir::Picture => {
                 dirs::picture_dir().ok_or_else(|| BaseDirError::UnknownPath(base.to_string()))
             }
-            BaseDirectory::Audio => {
+            BaseDir::Audio => {
                 dirs::audio_dir().ok_or_else(|| BaseDirError::UnknownPath(base.to_string()))
             }
-            BaseDirectory::Video => {
+            BaseDir::Video => {
                 dirs::video_dir().ok_or_else(|| BaseDirError::UnknownPath(base.to_string()))
             }
-            BaseDirectory::Temp => Ok(std::env::temp_dir()),
+            BaseDir::Temp => Ok(std::env::temp_dir()),
         }
     }
 }
@@ -143,15 +143,15 @@ pub struct LauncherScanConfig {
     pub follow_links: bool,
     /// 根路径变量，跨平台统一，优先级比 `env_path` 高
     #[serde(default)]
-    pub base_path: String,
-    /// 环境变量作为跟路径，优先级比 `base_path` 低
+    pub base_dir: String,
+    /// 环境变量作为跟路径，优先级比 `base_dir` 低
     #[serde(default)]
     pub env_path: String,
-    /// `base_path` `env_path` 都为空时 `path` 应为绝对路径，否则是基于他们（二选一）的相对路径
+    /// `base_dir` `env_path` 都为空时 `path` 应为绝对路径，否则是基于他们（二选一）的相对路径
     pub path: String,
 
     /// 要求必须显式声明文件类型，枚举值 [`FileType`]
-    pub target_types: Vec<String>,
+    pub file_types: Vec<String>,
     /// 名称后缀，白名单形式匹配，特殊的为空时不进行过滤，大小写不敏感
     #[serde(default)]
     pub name_suffix: Vec<String>,
@@ -169,10 +169,10 @@ pub enum ScanParseError {
     #[error("env var not found")]
     EnvVarNotFound(#[from] env::VarError),
     #[error(
-        "get abs path failed, base_path: {base_path}, env_path: {env_path}, resolved_path: {resolved_path}"
+        "get abs path failed, base_dir: {base_dir}, env_path: {env_path}, resolved_path: {resolved_path}"
     )]
     AbsPathFailed {
-        base_path: String,
+        base_dir: String,
         env_path: String,
         resolved_path: String,
         #[source]
@@ -185,10 +185,10 @@ impl LauncherScanConfig {
         Self {
             max_depth: 1,
             follow_links: false,
-            base_path: Into::<&str>::into(BaseDirectory::Home).to_string(),
+            base_dir: Into::<&str>::into(BaseDir::Home).to_string(),
             env_path: "".to_string(),
             path: "./".to_string(),
-            target_types: vec![
+            file_types: vec![
                 Into::<&str>::into(FileType::File).to_string(),
                 Into::<&str>::into(FileType::Dir).to_string(),
                 Into::<&str>::into(FileType::Symlink).to_string(),
@@ -199,12 +199,12 @@ impl LauncherScanConfig {
     }
 
     pub(super) fn resolve_path(&self) -> Result<PathBuf, ScanParseError> {
-        let base_path = self.base_path.trim();
+        let base_dir = self.base_dir.trim();
         let env_path = self.env_path.trim();
         let path = self.path.trim();
 
-        let resolved = if !base_path.is_empty() {
-            let base_dir = BaseDirectory::resolve_base(base_path)?;
+        let resolved = if !base_dir.is_empty() {
+            let base_dir = BaseDir::resolve_base(base_dir)?;
             base_dir.join(path)
         } else if !env_path.is_empty() {
             let env_dir = env::var(env_path)?;
@@ -214,7 +214,7 @@ impl LauncherScanConfig {
         };
 
         path::absolute(&resolved).map_err(|e| ScanParseError::AbsPathFailed {
-            base_path: base_path.to_string(),
+            base_dir: base_dir.to_string(),
             env_path: env_path.to_string(),
             resolved_path: resolved.to_string_lossy().into_owned(),
             source: e,
@@ -223,14 +223,14 @@ impl LauncherScanConfig {
 
     pub(super) fn gen_scan_opt(self) -> Result<ScanOptions, ScanParseError> {
         let mut file_type_bit_mask = FileTypeBitMask::default();
-        for s in self.target_types {
+        for s in self.file_types {
             let file_type =
                 FileType::from_str(&s).map_err(|_| ScanParseError::FileTypeNotFound(s))?;
             file_type_bit_mask.and(file_type);
         }
 
         Ok(ScanOptions {
-            target_types: file_type_bit_mask,
+            file_types: file_type_bit_mask,
             name_suffix: self
                 .name_suffix
                 .iter()
@@ -254,7 +254,7 @@ pub(super) struct ScannedEntry {
 
 /// 一次扫描的过滤条件，条件判定详见 [`LauncherScanConfig`] 对应字段
 pub(super) struct ScanOptions {
-    target_types: FileTypeBitMask,
+    file_types: FileTypeBitMask,
     name_suffix: Vec<String>,
     black_list: Vec<String>,
 }
@@ -309,7 +309,7 @@ fn get_file_type(entry: &DirEntry) -> Option<FileType> {
 /// 核心过滤逻辑
 fn is_match(file_type: Option<FileType>, file_name: &str, options: &ScanOptions) -> bool {
     if let Some(file_type) = file_type {
-        let type_matched = options.target_types.has(file_type);
+        let type_matched = options.file_types.has(file_type);
 
         if !type_matched {
             return false;
@@ -386,7 +386,7 @@ mod tests {
             file_type_bit_mask.and(FileType::Dir);
 
             ScanOptions {
-                target_types: file_type_bit_mask,
+                file_types: file_type_bit_mask,
                 name_suffix: vec![".exe".to_string()],
                 black_list: vec!["uninstall".to_string()],
             }
@@ -394,7 +394,7 @@ mod tests {
 
         assert!(is_match(Some(FileType::File), "example.exe", &options));
 
-        // target_types
+        // file_types
         assert!(!is_match(Some(FileType::Symlink), "example.exe", &options));
 
         // name_suffix
@@ -409,7 +409,7 @@ mod tests {
             file_type_bit_mask.and(FileType::Dir);
 
             ScanOptions {
-                target_types: file_type_bit_mask,
+                file_types: file_type_bit_mask,
                 name_suffix: vec![],
                 black_list: vec![],
             }

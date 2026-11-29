@@ -15,10 +15,10 @@ mod platform_impl {
 #[cfg(windows)]
 pub use platform_impl::windows as platform;
 
-pub mod runner_helper;
-
 mod error;
 
 pub mod sys_action;
+
+pub mod runner_helper;
 
 pub use error::{Error, Result};

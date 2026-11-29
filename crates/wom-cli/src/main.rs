@@ -8,9 +8,10 @@ use std::{
 
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
+use strum::IntoEnumIterator;
 use thiserror::Error;
 use wom_core::{
-    launcher::{LauncherItem, LauncherRuntime},
+    launcher::{LauncherItem, LauncherItemType, LauncherRuntime},
     runner_helper, search,
 };
 
@@ -277,11 +278,32 @@ impl CliEngine {
         println!("\n>>>>>>>>>      End of this page      <<<<<<<<<\n");
     }
 
+    fn print_example(&self) {
+        println!("\nlauncher_manifest examples:");
+        for item_type in LauncherItemType::iter() {
+            let line = item_type.example();
+            let tag = self.launcher_runtime.get_field_split_tag();
+            let line = line.join(tag);
+            println!("{}", line);
+        }
+        println!();
+        let list_types = runner_helper::help_list_types();
+        println!(
+            "launcher_item_types: {}",
+            list_types.launcher_item_types.join(", ")
+        );
+        println!("base_dir_types: {}", list_types.base_dir_types.join(", "));
+        println!("file_types: {}", list_types.file_types.join(", "));
+        println!(
+            "sys_action_types: {}",
+            list_types.sys_action_types.join(", ")
+        );
+    }
+
     fn print_help() {
         let help = r#"
 input `/<keyword>` to search, and will drop chars which after whitespace;
 input `<command> [param]` to execute command;
-    `{?|h|help}` to display "help"
     `{s|search} [keyword]` to force search, if "keyword" not exists, will show all items
     `{p|page}` to print current page
     `n` next page
@@ -289,7 +311,10 @@ input `<command> [param]` to execute command;
     `{g|goto} <page_number>` goto page
     `{.|r|run} [id [param]]` to run with param if exists, default id is 0
     `<id> [param]`         to run with param if exists
+
     `ahk` print ahk script which "Global-hotkey to focus this cli window"
+    `launcher-help` to display "launcher-help"
+    `{?|h|help}` to display "cli-help"
     `{q|quit}` to quit
 "#;
         println!("{}", help);
@@ -314,7 +339,17 @@ input `<command> [param]` to execute command;
 
     fn run_cmd(&mut self, command: &str, params: &[&str]) -> bool {
         match command {
+            "ahk" => {
+                println!(
+                    "\n===========================\n\n{}\n\n===========================\n",
+                    include_str!("../global_hotkey.ahk")
+                )
+            }
+            "launcher-help" => self.print_example(),
             "?" | "h" | "help" => CliEngine::print_help(),
+            "q" | "quit" => {
+                return true;
+            }
             "s" | "search" => {
                 self.research();
                 let k_input = params.first().copied().unwrap_or("");
@@ -344,15 +379,6 @@ input `<command> [param]` to execute command;
                     println!("`goto` command need a <usize> param to go");
                 }
             }
-            "ahk" => {
-                println!(
-                    "\n===========================\n\n{}\n\n===========================\n",
-                    include_str!("../global_hotkey.ahk")
-                )
-            }
-            "q" | "quit" => {
-                return true;
-            }
             "." | "r" | "run" => {
                 let id = params.first().copied().unwrap_or("0");
                 let params = params.get(1..).unwrap_or(&[]);
@@ -381,7 +407,7 @@ input `<command> [param]` to execute command;
                 let index = *index;
                 if let Some(item) = self.items.get(index) {
                     let name = item.get_name();
-                    println!("run item: <[( {name} )]> ...");
+                    println!("run item: < {name} > ...");
                     match self.execute(item, params) {
                         Ok(_) => println!("executed successfully!"),
                         Err(e) => println!("failed to execute: {e}"),
