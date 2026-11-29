@@ -4,7 +4,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use anyhow::{Ok, Result};
+use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use wom_core::{
@@ -137,6 +137,7 @@ impl CliEngine {
     fn search(&mut self, k_input: &str) {
         self.display_current_page = 0;
         if self.search_k.as_deref() == Some(k_input) {
+            println!("same as the last search keyword ({} items)", self.searched_indexs.len());
             return;
         }
 
@@ -163,15 +164,18 @@ impl CliEngine {
 
     fn next_page(&mut self) {
         self.display_current_page += 1;
+        println!("current page: {}", self.display_current_page);
     }
 
     fn prev_page(&mut self) {
         // 下限保持为0
         self.display_current_page = self.display_current_page.saturating_sub(1);
+        println!("current page: {}", self.display_current_page);
     }
 
     fn goto_page(&mut self, page: usize) {
         self.display_current_page = page;
+        println!("current page: {}", self.display_current_page);
     }
 
     fn print_page(&self) {
@@ -199,7 +203,7 @@ impl CliEngine {
                 LauncherItem::Web { url, .. } => url,
                 LauncherItem::Scan { path, .. } => &path.to_string_lossy(),
                 LauncherItem::Snip { snippets, .. } => {
-                    &snippets.replace("\n", "\n                                  ")
+                    &snippets.replace("\n", "\n                                | ")
                 }
             };
             println!("{:<30}    {}", item.get_name(), desc);
@@ -210,24 +214,23 @@ impl CliEngine {
 
     fn print_help() {
         let help = r#"
-input `{keyword}` to search, and will drop chars which after whitespace;
-input `/{command} [param]` to execute command;
-    `/help` to display "help"
-    `/search {keyword}` to search
-    `/n` goto next page
-    `/N` goto prev page
-    `/goto {page_number}` goto page
-    `/r [param]` to run with param if exist
-    `/q` to quit
-    ``
+input `<keyword>` to search, and will drop chars which after whitespace;
+input `/<command> [param]` to execute command;
+    `/{h|help}` to display "help"
+    `/{s|search} <keyword>` to research
+    `/n` next page
+    `/N` prev page
+    `/{g|goto} <page_number>` goto page
+    `/[r] [param]` to run with param if exist
+    `/{q|quit}` to quit
 "#;
         println!("{}", help);
     }
 
-    fn run_input(&mut self, line: &str) -> Result<bool> {
+    fn run_input(&mut self, line: &str) -> bool {
         let line: Vec<&str> = line.split_whitespace().collect();
         if line.is_empty() {
-            return Ok(false);
+            return false;
         }
 
         let first = line[0];
@@ -236,21 +239,23 @@ input `/{command} [param]` to execute command;
             self.search(k_input);
             self.print_page();
 
-            return Ok(false);
+            return false;
         }
         let command = &first[1..];
         let params = &line[1..];
         self.run_cmd(command, params)
     }
 
-    fn run_cmd(&mut self, command: &str, params: &[&str]) -> Result<bool> {
+    fn run_cmd(&mut self, command: &str, params: &[&str]) -> bool {
         match command {
-            "help" => CliEngine::print_help(),
-            "search" => {
+            "h" | "help" => CliEngine::print_help(),
+            "s" | "search" => {
                 self.research();
                 if let Some(k_input) = params.get(0) {
                     self.search(k_input);
                     self.print_page();
+                } else {
+                    println!("`search` command need a param to search");
                 }
             }
             "n" => {
@@ -261,22 +266,30 @@ input `/{command} [param]` to execute command;
                 self.prev_page();
                 self.print_page();
             }
-            "goto" => {
+            "g" | "goto" => {
                 if let Some(goto_page) = params.get(0) {
-                    let goto_page: usize = goto_page.parse()?;
-                    self.goto_page(goto_page);
-                    self.print_page();
+                    if let Ok(goto_page) = goto_page.parse::<usize>() {
+                        self.goto_page(goto_page);
+                        self.print_page();
+                    } else {
+                        println!("`goto` command need a <usize> param to go");
+                    }
+                } else {
+                    println!("`goto` command need a <usize> param to go");
                 }
             }
-            "r" => {
-                todo!()
+            "" | "r" => {
+                println!("running...(todo)");
             }
-            "q" => {
-                return Ok(true);
+            "q" | "quit" => {
+                return true;
             }
-            _ => {}
+            _ => {
+                println!("unknown command!");
+                CliEngine::print_help();
+            }
         }
-        return Ok(false);
+        false
     }
 }
 
@@ -318,7 +331,7 @@ fn main() -> Result<()> {
                 if command.is_empty() {
                     continue;
                 }
-                let will_quit = cli_engine.run_input(command)?;
+                let will_quit = cli_engine.run_input(command);
                 if will_quit {
                     println!("\nbye!");
                     return Ok(());
