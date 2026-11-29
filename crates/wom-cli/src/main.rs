@@ -262,17 +262,17 @@ impl CliEngine {
 
     fn print_help() {
         let help = r#"
-input `<keyword>` to search, and will drop chars which after whitespace;
-input `?` or starts with it, display "help";
-input `/<command> [param]` to execute command;
-    `/{h|help}` to display "help"
-    `/{s|search} <keyword>` to research
-    `/{p|page}` to print current page
-    `/n` next page
-    `/N` prev page
-    `/{g|goto} <page_number>` goto page
-    `/[r|run] [id] [param]` to run with param if exist
-    `/{q|quit}` to quit
+input `/<keyword>` to search, and will drop chars which after whitespace;
+input `<command> [param]` to execute command;
+    `{?|h|help}` to display "help"
+    `{s|search} [keyword]` to force search, if "keyword" not exists, will show all items
+    `{p|page}` to print current page
+    `n` next page
+    `N` prev page
+    `{g|goto} <page_number>` goto page
+    `{.|r|run} [id [param]]` to run with param if exists, default id is 0
+    `<id> [param]`         to run with param if exists
+    `{q|quit}` to quit
 "#;
         println!("{}", help);
     }
@@ -283,32 +283,25 @@ input `/<command> [param]` to execute command;
             return false;
         }
 
-        let first = line[0];
-        if let Some(command) = first.strip_prefix("/") {
-            let params = &line[1..];
-            self.run_cmd(command, params)
-        } else if first.starts_with("?") {
-            self.run_cmd("h", &[])
-        } else {
-            let k_input = first;
+        let command = line[0];
+        if let Some(k_input) = command.strip_prefix("/") {
             self.search(k_input);
             self.print_page();
-
             false
+        } else {
+            let params = &line[1..];
+            self.run_cmd(command, params)
         }
     }
 
     fn run_cmd(&mut self, command: &str, params: &[&str]) -> bool {
         match command {
-            "h" | "help" => CliEngine::print_help(),
+            "?" | "h" | "help" => CliEngine::print_help(),
             "s" | "search" => {
                 self.research();
-                if let Some(k_input) = params.first() {
-                    self.search(k_input);
-                    self.print_page();
-                } else {
-                    println!("`search` command need a param to search");
-                }
+                let k_input = params.first().copied().unwrap_or("");
+                self.search(k_input);
+                self.print_page();
             }
             "p" | "page" => {
                 self.print_page();
@@ -333,42 +326,16 @@ input `/<command> [param]` to execute command;
                     println!("`goto` command need a <usize> param to go");
                 }
             }
-            "" | "r" | "run" => {
-                let id = params
-                    .first()
-                    .map(|id| id.parse::<usize>())
-                    .unwrap_or(Ok(0));
-                if let Ok(id) = id {
-                    let page = self.display_current_page;
-                    let offset = page * self.display_lines_in_page;
-                    let real_id = offset + id;
-                    let index = self.searched_indexs.get(real_id);
-
-                    if let Some(index) = index {
-                        let index = *index;
-                        if let Some(item) = self.items.get(index) {
-                            let name = item.get_name();
-                            println!("run item: {name} ...");
-                            let params = params.get(1..).unwrap_or(&[]);
-                            match self.execute(item, params) {
-                                Ok(_) => println!("executed successfully!"),
-                                Err(e) => println!("failed to execute: {e}"),
-                            }
-                        } else {
-                            println!("error: item not found, index {index}");
-                        }
-                    } else {
-                        let len = self.searched_indexs.len();
-                        println!(
-                            "error: index not found, id {id} (page {page}, offset {offset}, offset+id = {real_id}, len(searched_indexs) = {len})"
-                        );
-                    }
-                } else {
-                    println!("`run` command need a <usize> id to run, or empty id to run first");
-                }
-            }
             "q" | "quit" => {
                 return true;
+            }
+            "." | "r" | "run" => {
+                let id = params.first().copied().unwrap_or("0");
+                let params = params.get(1..).unwrap_or(&[]);
+                self.do_run(id, params);
+            }
+            _ if command.chars().all(|c| c.is_ascii_digit()) => {
+                self.do_run(command, params);
             }
             _ => {
                 println!("unknown command!");
@@ -376,6 +343,38 @@ input `/<command> [param]` to execute command;
             }
         }
         false
+    }
+
+    fn do_run(&mut self, id: &str, params: &[&str]) {
+        let id = id.parse::<usize>();
+        if let Ok(id) = id {
+            let page = self.display_current_page;
+            let offset = page * self.display_lines_in_page;
+            let real_id = offset + id;
+            let index = self.searched_indexs.get(real_id);
+
+            if let Some(index) = index {
+                let index = *index;
+                if let Some(item) = self.items.get(index) {
+                    let name = item.get_name();
+                    println!("run item: <[( {name} )]> ...");
+                    match self.execute(item, params) {
+                        Ok(_) => println!("executed successfully!"),
+                        Err(e) => println!("failed to execute: {e}"),
+                    }
+                } else {
+                    let len = self.items.len();
+                    println!("error: item not found, index {index}, len(items) = {len}");
+                }
+            } else {
+                let len = self.searched_indexs.len();
+                println!(
+                    "error: index not found, id {id} (page {page}, offset {offset}, offset+id = {real_id}, len(searched_indexs) = {len})"
+                );
+            }
+        } else {
+            println!("`run` command need a <usize> id to run, or empty id to run first");
+        }
     }
 }
 
