@@ -17,6 +17,6 @@ Scan <-> <-> startup_os <-> StartUp OS <-> {"max_depth":0,"follow_links":false,"
 Scan <-> <-> startup_user <-> StartUp User <-> {"max_depth":0,"follow_links":false,"base_dir":"Data","path":"Microsoft\\Windows\\Start Menu\\Programs\\Startup","file_types":[]}
 
 Scan <-> 0 1 <-> system32 <-> System32 <-> {"max_depth":1,"follow_links":false,"env_path":"SystemRoot","path":"System32","file_types":["File"],"name_suffix":[".exe"]}
-Scan <-> 0 1 <-> app windows_apps <-> WindowsApps <-> {"max_depth":1,"follow_links":false,"base_dir":"LocalData","path":"Microsoft\\WindowsApps","file_types":["Symlink"]}
+Scan <-> 0 1 <-> app windows_apps <-> WindowsApps <-> {"max_depth":1,"follow_links":false,"base_dir":"LocalData","path":"Microsoft\\WindowsApps","file_types":["File"]}
 Scan <-> 0 1 <-> programs_os <-> Programs OS <-> {"max_depth":3,"follow_links":false,"env_path":"PROGRAMDATA","path":"Microsoft\\Windows\\Start Menu\\Programs","file_types":["File"],"name_suffix":[".lnk"],"black_list":["uninstall","update","卸载","更新"]}
 Scan <-> 0 1 <-> programs_user <-> Programs User <-> {"max_depth":3,"follow_links":false,"base_dir":"Data","path":"Microsoft\\Windows\\Start Menu\\Programs","file_types":["File"],"name_suffix":[".lnk"],"black_list":["uninstall","update","卸载","更新"]}
