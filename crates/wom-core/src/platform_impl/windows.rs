@@ -20,12 +20,14 @@ use windows::{
             },
         },
     },
-    core::{BOOL, Error, PCWSTR, Result, w},
+    core::{Error, PCWSTR, Result, w},
 };
 
 // region: power
 
 /// 关机
+///
+/// 完整实现可参考 <https://github.com/risoflora/system_shutdown>
 pub fn shutdown() {
     unsafe {
         // 通过 shutdown 工具间接执行，无需提升进程权限
@@ -45,15 +47,14 @@ pub fn restart() {
 pub fn hibernate() {
     unsafe {
         ShellExecuteW(None, None, w!("shutdown"), w!("/h"), None, SW_HIDE);
-        // SetSuspendState(BOOL(1).into(), BOOL(0).into(), BOOL(0).into());
+        // SetSuspendState(true, false, false);
     }
 }
 
 /// 睡眠
 pub fn sleep() {
     unsafe {
-        // todo 待测试
-        SetSuspendState(BOOL(0).into(), BOOL(0).into(), BOOL(0).into());
+        SetSuspendState(false, false, false);
     }
 }
 
@@ -65,9 +66,11 @@ const WINDOW_CLASS_NAME: PCWSTR = w!("MonitorPowerWindowClass");
 // See https://learn.microsoft.com/en-us/windows/win32/menurc/wm-syscommand
 const OFF_MONITORPOWER: LPARAM = LPARAM(2);
 
-/// 关闭显式屏
+/// 关闭显式屏，实际可能因为系统版本，进入“新型待机状态”
 ///
 /// 实现参考 <https://github.com/t-mart/monoff/>
+///
+/// 系统日志见 `eventvwr.msc > Windows 日志 > 系统` ，找到 Kernel-Power 来源的事件
 pub fn turn_off_monitors() -> Result<()> {
     // This function creates an invisible window that will accept a message to
     // turn off the monitors. Then, we send that message. (If this sounds
@@ -131,49 +134,73 @@ extern "system" fn window_proc(
 
 // region: keep_awake
 
-pub fn keep_awake() -> Result<KeepAwake> {
-    KeepAwake::new(true, false)
+pub fn keep_awake_display() -> Result<KeepAwake> {
+    KeepAwake::new(AwakeState::KeepDisplay)
 }
 
-/// 必须长期持有，销毁时清理状态
+/// 详见 <https://learn.microsoft.com/zh-cn/windows/win32/api/winbase/nf-winbase-setthreadexecutionstate>
+/// - ES_CONTINUOUS 状态长期有效
+/// - ES_SYSTEM_REQUIRED 重置系统空闲计时器，强制系统处于工作状态
+/// - ES_DISPLAY_REQUIRED 重置显示空闲计时器，强制显示处于打开状态
+/// - ES_AWAYMODE_REQUIRED 启用离开模式，单独使用时不影响睡眠空闲计时器
+#[derive(Debug, Clone, Copy)]
+pub enum AwakeState {
+    /// 默认电源计划
+    None,
+    /// 低功耗的离开模式
+    AwayMode,
+    /// 保持唤醒
+    KeepAwake,
+    /// 保持唤醒和屏幕显示
+    KeepDisplay,
+}
+
+impl AwakeState {
+    pub fn get_esflags(self) -> EXECUTION_STATE {
+        match self {
+            AwakeState::None => ES_CONTINUOUS,
+            AwakeState::AwayMode => ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_AWAYMODE_REQUIRED,
+            AwakeState::KeepAwake => ES_CONTINUOUS | ES_SYSTEM_REQUIRED,
+            AwakeState::KeepDisplay => ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED,
+        }
+    }
+}
+
+/// 必须长期持有，销毁时清理状态，必须在 **主线程/专用线程** 上使用（不可跨线程调用）
 ///
 /// 实现参考 <https://github.com/segevfiner/keepawake-rs/>
 #[derive(Debug)]
-pub struct KeepAwake {
-    previous_state: EXECUTION_STATE,
-}
+pub struct KeepAwake(AwakeState);
 
 impl KeepAwake {
     /// 创建实例，并立即开始保持系统唤醒
-    /// - `display`: 同时保持显示器常量
-    /// - `awaymod`: 强制让睡眠变成离开模式
-    pub fn new(display: bool, awaymod: bool) -> Result<Self> {
-        // ES_CONTINUOUS 使状态持久化
-        // ES_SYSTEM_REQUIRED 阻止系统进入睡眠状态
-        // ES_DISPLAY_REQUIRED 强制显示器保持开启
-        // ES_AWAYMODE_REQUIRED 系统被触发睡眠时，切换到“离开模式”，而非真正的睡眠
-        let mut flags = ES_CONTINUOUS | ES_SYSTEM_REQUIRED;
-        if display {
-            flags |= ES_DISPLAY_REQUIRED;
-        }
-        if awaymod {
-            flags |= ES_AWAYMODE_REQUIRED;
-        }
+    pub fn new(state: AwakeState) -> Result<Self> {
+        Self::set(state.get_esflags())?;
+        Ok(Self(state))
+    }
 
-        let previous_state = unsafe { SetThreadExecutionState(flags) };
+    pub fn set_state(&mut self, state: AwakeState) -> Result<()> {
+        Self::set(state.get_esflags())?;
+        self.0 = state;
+        Ok(())
+    }
+
+    pub fn cleanup(&mut self) -> Result<()> {
+        self.set_state(AwakeState::None)
+    }
+
+    pub fn set(esflags: EXECUTION_STATE) -> Result<EXECUTION_STATE> {
+        let previous_state = unsafe { SetThreadExecutionState(esflags) };
         if previous_state == EXECUTION_STATE(0) {
             return Err(Error::from_thread());
         }
-        Ok(Self { previous_state })
+        Ok(previous_state)
     }
 }
 
 impl Drop for KeepAwake {
     fn drop(&mut self) {
-        unsafe {
-            // 恢复到之前的状态
-            SetThreadExecutionState(self.previous_state);
-        }
+        let _ = self.cleanup();
     }
 }
 

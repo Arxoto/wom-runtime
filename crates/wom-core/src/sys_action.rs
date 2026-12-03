@@ -21,7 +21,7 @@ pub enum SysAction {
     KeepAwake,
     /// 取消保持唤醒
     #[cfg(windows)]
-    CancelKeepAwake,
+    CancelAwake,
     /// 屏幕关闭
     #[cfg(windows)]
     TurnOffMonitors,
@@ -55,11 +55,11 @@ impl SysActionHandler {
             #[cfg(windows)]
             SysAction::KeepAwake => {
                 if self.keep_awake.is_none() {
-                    self.keep_awake = Some(platform::keep_awake()?);
+                    self.keep_awake = Some(platform::keep_awake_display()?);
                 }
             }
             #[cfg(windows)]
-            SysAction::CancelKeepAwake => {
+            SysAction::CancelAwake => {
                 if self.keep_awake.is_some() {
                     self.keep_awake = None;
                 }
