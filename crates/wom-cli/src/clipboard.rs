@@ -25,6 +25,8 @@ impl From<&arboard::Error> for ClipboardError {
 }
 
 /// Access to the clipboard APIs.
+///  
+/// 进程退出前必须确保执行 [`Self::cleanup`]
 pub struct Clipboard {
     // According to arboard docs the clipboard must be dropped before exit.
     // Since tauri doesn't call drop on exit we'll use an Option to take() on RunEvent::Exit.
@@ -87,7 +89,7 @@ impl Clipboard {
         self.with_clipboard(|c| c.clear())
     }
 
-    pub(crate) fn cleanup(&self) {
+    pub fn cleanup(&self) {
         if let Ok(clipboard) = &self.clipboard {
             clipboard.lock().unwrap().take();
         }

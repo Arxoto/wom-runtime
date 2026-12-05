@@ -74,7 +74,7 @@ impl SysActionHandler {
         self.keep_awake.as_ref().map(|t| t.0)
     }
 
-    fn set_keep_awake(&mut self, t: Option<KeepAwakeType>) -> Result<()> {
+    pub fn set_keep_awake(&mut self, t: Option<KeepAwakeType>) -> Result<()> {
         let Some(t) = t else {
             self.keep_awake = None;
             return Ok(());
