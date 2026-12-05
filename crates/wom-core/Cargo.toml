@@ -12,3 +12,5 @@ dirs.workspace = true
 walkdir.workspace = true
 percent-encoding.workspace = true
 windows.workspace = true
+system_shutdown.workspace = true
+keepawake.workspace = true

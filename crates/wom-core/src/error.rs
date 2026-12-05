@@ -11,6 +11,9 @@ pub enum Error {
     #[cfg(windows)]
     #[error(transparent)]
     WindowsError(#[from] windows::core::Error),
+
+    #[error(transparent)]
+    KeepAwakeError(#[from] keepawake::Error),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
