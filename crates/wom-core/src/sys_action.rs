@@ -24,6 +24,8 @@ pub enum SysAction {
 }
 
 /// 由于 KeepAwake 的特殊要求，必须在 **主线程/专用线程** 中执行，线程池和协程下使用会有问题，见 [`crate::platform_impl::windows::KeepAwake`]
+/// 
+/// 参考使用 [`crate::sys_thread::SysThread`]
 #[derive(Default)]
 pub struct SysActionHandler {
     keep_awake: Option<(KeepAwakeType, keepawake::KeepAwake)>,

@@ -18,6 +18,7 @@ pub use platform_impl::windows as platform;
 mod error;
 
 pub mod sys_action;
+pub mod sys_thread;
 
 pub mod runner_helper;
 
