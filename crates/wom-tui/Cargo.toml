@@ -1,0 +1,10 @@
+[package]
+name = "wom-tui"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+crossterm.workspace = true
+ratatui.workspace = true
+color-eyre.workspace = true
+unicode-width.workspace = true
