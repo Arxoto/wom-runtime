@@ -1,6 +1,6 @@
-use std::{fmt::Display, path::PathBuf, str::FromStr};
+use std::{path::PathBuf, str::FromStr};
 
-use strum::{EnumIter, EnumString, IntoStaticStr};
+use strum::{EnumIter, EnumString};
 use thiserror::Error;
 
 use crate::{
@@ -17,7 +17,7 @@ pub struct LauncherRuntime {
     pub param_placeholder_tag: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, EnumIter, EnumString, IntoStaticStr)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, EnumIter, EnumString, strum::Display, strum::AsRefStr, strum::IntoStaticStr)]
 pub enum LauncherItemType {
     Sys,
     Web,
@@ -25,38 +25,31 @@ pub enum LauncherItemType {
     Snip,
 }
 
-impl Display for LauncherItemType {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let name: &str = self.into();
-        name.fmt(f)
-    }
-}
-
 impl LauncherItemType {
     pub fn example(self) -> Vec<String> {
         match self {
             LauncherItemType::Sys => vec![
-                Into::<&str>::into(LauncherItemType::Sys).to_string(),
+                LauncherItemType::Sys.to_string(),
                 "0".to_string(),
                 "keyword1 keyword2".to_string(),
                 "name_to_display".to_string(),
             ],
             LauncherItemType::Web => vec![
-                Into::<&str>::into(LauncherItemType::Web).to_string(),
+                LauncherItemType::Web.to_string(),
                 "0".to_string(),
                 "keyword1 keyword2".to_string(),
                 "name_to_display".to_string(),
                 "http://url.example.com/".to_string(),
             ],
             LauncherItemType::Scan => vec![
-                Into::<&str>::into(LauncherItemType::Scan).to_string(),
+                LauncherItemType::Scan.to_string(),
                 "0 1".to_string(),
                 "keyword1 keyword2".to_string(),
                 "name_to_display".to_string(),
                 serde_json::to_string(&LauncherScanConfig::example()).unwrap_or("{}".to_string()),
             ],
             LauncherItemType::Snip => vec![
-                Into::<&str>::into(LauncherItemType::Snip).to_string(),
+                LauncherItemType::Snip.to_string(),
                 "0".to_string(),
                 "keyword1 keyword2".to_string(),
                 "name_to_display".to_string(),
@@ -193,12 +186,9 @@ impl LauncherRuntime {
         Self::get_tag_by_default(&self.param_placeholder_tag, DEFAULT_PARAM_PLACEHOLDER)
     }
 
-    pub fn replace_params(&self, mut content: String, params: &[impl AsRef<str>]) -> String {
+    pub fn replace_params(&self, content: String, params: &[impl AsRef<str>]) -> String {
         let tag = self.get_param_placeholder_tag();
-        for param in params {
-            content = content.replacen(tag, param.as_ref(), 1);
-        }
-        content
+        replace_params(tag, content, params)
     }
 
     pub fn parse_line(&self, line: &str) -> Result<LauncherParsed, LauncherParseError> {
@@ -385,6 +375,13 @@ fn do_scan(
     }
 
     Ok(ll)
+}
+
+pub(crate) fn replace_params(tag: &str, mut content: String, params: &[impl AsRef<str>]) -> String {
+    for param in params {
+        content = content.replacen(tag, param.as_ref(), 1);
+    }
+    content
 }
 
 #[cfg(test)]

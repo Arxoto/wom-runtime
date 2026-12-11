@@ -6,7 +6,7 @@ use percent_encoding::{NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode
 use strum::IntoEnumIterator;
 
 use crate::{
-    launcher::LauncherItemType,
+    launcher::{self, LauncherItemType},
     scan::{BaseDir, FileType},
     sys_action::SysAction,
 };
@@ -49,4 +49,43 @@ pub fn decode_percent(input: &str) -> Result<String, std::str::Utf8Error> {
     percent_decode_str(input)
         .decode_utf8()
         .map(|s| s.to_string())
+}
+
+pub fn replace_params(tag: &str, content: String, params: &[impl AsRef<str>]) -> String {
+    launcher::replace_params(tag, content, params)
+}
+
+/// return: (search_key, param_list)
+pub fn parse_search_input(s: &str) -> (&str, Vec<&str>) {
+    let no_key = s.starts_with(char::is_whitespace);
+    let mut iter = s.split_whitespace();
+    if no_key {
+        ("", iter.collect())
+    } else {
+        (iter.next().unwrap_or(""), iter.collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_search() {
+        let (k, p) = parse_search_input("");
+        assert_eq!(k, "");
+        assert_eq!(p, Vec::<&str>::new());
+        let (k, p) = parse_search_input(" ");
+        assert_eq!(k, "");
+        assert_eq!(p, Vec::<&str>::new());
+        let (k, p) = parse_search_input(" a");
+        assert_eq!(k, "");
+        assert_eq!(p, vec!["a"]);
+        let (k, p) = parse_search_input("a ");
+        assert_eq!(k, "a");
+        assert_eq!(p, Vec::<&str>::new());
+        let (k, p) = parse_search_input("a b");
+        assert_eq!(k, "a");
+        assert_eq!(p, vec!["b"]);
+    }
 }

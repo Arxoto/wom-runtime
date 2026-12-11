@@ -5,14 +5,14 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
-use strum::{EnumIter, EnumString, IntoStaticStr};
+use strum::{EnumIter, EnumString};
 use thiserror::Error;
 use walkdir::{DirEntry, WalkDir};
 
 // region: base_dir
 
 /// 基础目录常量
-#[derive(Debug, Clone, Copy, PartialEq, Eq, EnumIter, EnumString, IntoStaticStr)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, EnumIter, EnumString, strum::Display, strum::AsRefStr, strum::IntoStaticStr)]
 pub enum BaseDir {
     /// - Linux `$HOME/.config`
     /// - Windows RoamingAppData
@@ -99,7 +99,7 @@ impl BaseDir {
 
 /// 文件类型过滤
 #[repr(u8)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, EnumString, IntoStaticStr, EnumIter)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, EnumString, strum::Display, strum::AsRefStr, strum::IntoStaticStr, EnumIter)]
 pub enum FileType {
     File,
     Dir,
@@ -185,13 +185,13 @@ impl LauncherScanConfig {
         Self {
             max_depth: 1,
             follow_links: false,
-            base_dir: Into::<&str>::into(BaseDir::Home).to_string(),
+            base_dir: BaseDir::Home.to_string(),
             env_path: "".to_string(),
             path: "./".to_string(),
             file_types: vec![
-                Into::<&str>::into(FileType::File).to_string(),
-                Into::<&str>::into(FileType::Dir).to_string(),
-                Into::<&str>::into(FileType::Symlink).to_string(),
+                FileType::File.to_string(),
+                FileType::Dir.to_string(),
+                FileType::Symlink.to_string(),
             ],
             name_suffix: vec![],
             black_list: vec!["uninstall".to_string()],

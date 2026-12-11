@@ -1,13 +1,16 @@
 //! 使用专用线程去执行 [`SysAction`] ，原因见 [`SysActionHandler`]
 
 use std::{
-    sync::mpsc::{self, Sender},
+    sync::{
+        Arc, Mutex,
+        mpsc::{self, Sender},
+    },
     thread::{self, JoinHandle},
 };
 
 use crate::{
     Error,
-    sys_action::{SysAction, SysActionHandler},
+    sys_action::{KeepAwakeType, SysAction, SysActionHandler},
 };
 
 pub type ActionResult = Result<(), Error>;
@@ -23,18 +26,20 @@ pub struct SysCommand {
 pub struct SysThread {
     tx: Option<Sender<SysCommand>>,
     handle: Option<JoinHandle<()>>,
+    inner: Arc<Mutex<SysActionHandler>>,
 }
 
 impl SysThread {
     pub fn spawn() -> std::io::Result<Self> {
         let (tx, rx) = mpsc::channel::<SysCommand>();
+        let sys_action_handler = SysActionHandler::default();
+        let inner = Arc::new(Mutex::new(sys_action_handler));
+        let inner_cloned = inner.clone();
         let handle = thread::Builder::new()
             .name(THREAD_NAME.to_string())
             .spawn(move || {
-                let mut sys_action_handler = SysActionHandler::default();
-
                 for cmd in rx {
-                    let res = sys_action_handler.execute(cmd.action);
+                    let res = { inner_cloned.lock().unwrap().execute(cmd.action) };
                     if let Some(reply) = cmd.reply {
                         reply(res);
                     }
@@ -45,6 +50,7 @@ impl SysThread {
         Ok(Self {
             tx: Some(tx),
             handle: Some(handle),
+            inner,
         })
     }
 
@@ -65,6 +71,10 @@ impl SysThread {
 
     fn send(&self, cmd: SysCommand) -> bool {
         self.tx.as_ref().and_then(|tx| tx.send(cmd).ok()).is_some()
+    }
+
+    pub fn current_keep_awake_type(&self) -> Option<KeepAwakeType> {
+        self.inner.lock().unwrap().current_keep_awake_type()
     }
 }
 

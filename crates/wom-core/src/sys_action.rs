@@ -1,8 +1,8 @@
-use strum::{EnumIter, EnumString, IntoStaticStr};
+use strum::{EnumIter, EnumString};
 
 use crate::{Result, platform};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, EnumIter, EnumString, IntoStaticStr)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, EnumIter, EnumString, strum::Display, strum::AsRefStr, strum::IntoStaticStr)]
 pub enum SysAction {
     /// 关机
     SysShutdown,
@@ -32,7 +32,7 @@ pub struct SysActionHandler {
 }
 
 /// 参数详细解释参考 [`crate::platform_impl::windows::AwakeState`]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, EnumIter, EnumString, IntoStaticStr)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, EnumIter, EnumString, strum::Display, strum::AsRefStr, strum::IntoStaticStr)]
 pub enum KeepAwakeType {
     /// 保持唤醒
     Awake,

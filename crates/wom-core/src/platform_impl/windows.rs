@@ -2,6 +2,8 @@
 //!
 //! 基于 [`windows`] 库，需要用到的 API 依赖哪些 Feature ，详见（但是并不完全准确） <https://microsoft.github.io/windows-rs/features/>
 
+use std::path::Path;
+
 use windows::{
     Win32::{
         Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM},
@@ -202,6 +204,19 @@ impl Drop for KeepAwake {
     fn drop(&mut self) {
         let _ = self.cleanup();
     }
+}
+
+// endregion
+
+// region: reveal_or_select
+
+/// 为什么自己实现：
+/// - opener 虽然支持 reveal ，但是他是基于 `explorer.exe /select, <path>` 实现的，实测鲁棒性不强
+/// - tauri-plugin-opener 也是自己实现的，但是他依赖过重（ Tauri ），只能参考他实现
+///
+/// see <https://github.com/tauri-apps/plugins-workspace/blob/v2/plugins/opener/src/reveal_item_in_dir.rs>
+pub fn reveal_item_in_dir(_path: impl AsRef<Path>) {
+    todo!("把所有的 runner 都移到 core 项目中，并根据功能进行区分，内部再根据平台各自实现")
 }
 
 // endregion

@@ -22,4 +22,8 @@ pub mod sys_thread;
 
 pub mod runner_helper;
 
+pub mod plugin_framework;
+
+pub mod plugin_impls;
+
 pub use error::{Error, Result};
