@@ -1,6 +1,7 @@
 use std::{path::PathBuf, str::FromStr};
 
 use serde::Serialize;
+use strum::{EnumIter, EnumString};
 
 use crate::{
     launcher::{LauncherItem, LauncherItemType, LauncherRuntime},
@@ -33,8 +34,29 @@ impl PluginDescTrait for PluginDesc {}
 // region: launcher
 
 pub const PLUGIN_ID_LAUNCHER: &str = "launcher";
-/// 对 [`SysAction::KeepAwake`] 系列的特殊实现
-pub const SYS_ACTION_SWITCH_AWAKE: &str = "SwitchAwake";
+
+/// 基于 [`SysAction`] 增强
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    EnumIter,
+    EnumString,
+    strum::Display,
+    strum::AsRefStr,
+    strum::IntoStaticStr,
+)]
+pub enum SysActionEx {
+    SysShutdown,
+    SysReboot,
+    SysHibernate,
+    SysSleep,
+    SwitchAwake,
+    #[cfg(windows)]
+    TurnOffMonitors,
+}
 
 impl From<LauncherItem> for PluginItem<'static, PluginDesc> {
     fn from(value: LauncherItem) -> Self {
@@ -102,11 +124,11 @@ pub struct LauncherPlugin {
 
     pub items: Vec<PluginItem<'static, PluginDesc>>,
 
-    pub actions_sys_when_awake: Vec<String>,
-    pub actions_sys_not_awake: Vec<String>,
-    pub actions_web: Vec<String>,
-    pub actions_scan: Vec<String>,
-    pub actions_snip: Vec<String>,
+    actions_sys_when_awake: Vec<&'static str>,
+    actions_sys_not_awake: Vec<&'static str>,
+    actions_web: Vec<&'static str>,
+    actions_scan: Vec<&'static str>,
+    actions_snip: Vec<&'static str>,
 }
 
 impl LauncherPlugin {
@@ -119,92 +141,44 @@ impl LauncherPlugin {
             sys_thread,
             launcher_runtime,
             items,
-            actions_sys_when_awake: vec![SysAction::CancelAwake.to_string()],
-            actions_sys_not_awake: vec![
-                SysAction::KeepAwake.to_string(),
-                SysAction::KeepDsiplay.to_string(),
-            ],
+            actions_sys_when_awake: vec![SysAction::CancelAwake.into()],
+            actions_sys_not_awake: vec![SysAction::KeepAwake.into(), SysAction::KeepDsiplay.into()],
             actions_web: vec![],
             actions_scan: vec![],
             actions_snip: vec![],
         }
     }
 
-    pub fn create_item_switch_awake(
-        priority: i16,
-        keywords: Vec<String>,
-    ) -> PluginItem<'static, PluginDesc> {
-        PluginItem {
-            plugin_id: PLUGIN_ID_LAUNCHER,
-            inner_type: SYS_ACTION_SWITCH_AWAKE.to_owned(),
-            priority,
-            keywords,
-            name: SYS_ACTION_SWITCH_AWAKE.to_owned(),
-            desc: PluginDesc::None,
-        }
-    }
-
-    fn get_actions_by_type(&self, t: LauncherItemType) -> &[String] {
-        match t {
-            LauncherItemType::Sys => &[],
-            LauncherItemType::Web => &self.actions_web,
-            LauncherItemType::Scan => &self.actions_scan,
-            LauncherItemType::Snip => &self.actions_snip,
-        }
-    }
-
-    fn get_actions_special(&self, t: &str) -> Option<&[String]> {
-        if t == SYS_ACTION_SWITCH_AWAKE {
-            let current_type = self.sys_thread.current_keep_awake_type();
-            if current_type.is_none() {
-                Some(&self.actions_sys_not_awake)
-            } else {
-                Some(&self.actions_sys_when_awake)
+    fn actions_sys(&self, action: SysActionEx) -> &[&str] {
+        match action {
+            SysActionEx::SwitchAwake => {
+                if self.sys_thread.current_keep_awake_type().is_none() {
+                    &self.actions_sys_not_awake
+                } else {
+                    &self.actions_sys_when_awake
+                }
             }
-        } else {
-            None
+            _ => &[],
         }
     }
 
-    fn execute_special(
-        sys_thread: &mut SysThread,
-        t: &str,
-        action: Option<&str>,
-    ) -> Option<Result<(), String>> {
-        if t == SYS_ACTION_SWITCH_AWAKE {
-            let Some(action) = action else {
-                return Some(Err("need a switch_awake action input".to_string()));
-            };
-            let action = SysAction::from_str(action);
-            let Ok(action) = action else {
-                return Some(Err("need a switch_awake action input".to_string()));
-            };
-            let r = match action {
-                SysAction::KeepAwake | SysAction::KeepDsiplay => {
-                    if sys_thread.current_keep_awake_type().is_none() {
-                        sys_thread.send_action(action);
-                        Ok(())
-                    } else {
-                        Err("already keep_awake or keep_display".to_string())
-                    }
-                }
-                SysAction::CancelAwake => {
-                    if sys_thread.current_keep_awake_type().is_some() {
-                        sys_thread.send_action(action);
-                        Ok(())
-                    } else {
-                        Err("already cancel_awake".to_string())
-                    }
-                }
-                _ => Err("need a switch_awake action input".to_string()),
-            };
-            Some(r)
-        } else {
-            None
-        }
-    }
-
-    fn execute_sys(sys_thread: &mut SysThread, action: SysAction) {
+    fn execute_sys(sys_thread: &mut SysThread, item: SysActionEx, action: Option<&str>) {
+        let action = match item {
+            SysActionEx::SysShutdown => SysAction::SysShutdown,
+            SysActionEx::SysReboot => SysAction::SysReboot,
+            SysActionEx::SysHibernate => SysAction::SysHibernate,
+            SysActionEx::SysSleep => SysAction::SysSleep,
+            SysActionEx::SwitchAwake => {
+                let Some(action) = action else {
+                    return;
+                };
+                let Ok(action) = SysAction::from_str(action) else {
+                    return;
+                };
+                action
+            }
+            SysActionEx::TurnOffMonitors => SysAction::TurnOffMonitors,
+        };
         sys_thread.send_action(action);
     }
 }
@@ -218,22 +192,25 @@ impl Plugin<'static, PluginDesc> for LauncherPlugin {
         &self.items
     }
 
-    fn get_actions(&self, inner_index: usize) -> &[String] {
+    fn get_actions(&self, inner_index: usize) -> &[&str] {
         let Some(item) = self.items.get(inner_index) else {
             return &[];
         };
 
-        let t = &item.inner_type;
-        let actions = self.get_actions_special(t);
-        if let Some(actions) = actions {
-            return actions;
-        }
-
-        let t = LauncherItemType::from_str(t);
-        if let Ok(t) = t {
-            self.get_actions_by_type(t)
-        } else {
+        let t = LauncherItemType::from_str(&item.inner_type);
+        let Ok(t) = t else {
             return &[];
+        };
+        match t {
+            LauncherItemType::Sys => {
+                let Ok(action) = SysActionEx::from_str(&item.name) else {
+                    return &[];
+                };
+                self.actions_sys(action)
+            }
+            LauncherItemType::Web => &self.actions_web,
+            LauncherItemType::Scan => &self.actions_scan,
+            LauncherItemType::Snip => &self.actions_snip,
         }
     }
 
@@ -241,35 +218,26 @@ impl Plugin<'static, PluginDesc> for LauncherPlugin {
         &mut self,
         inner_index: usize,
         action: Option<&str>,
-        params: &[impl AsRef<str>],
-    ) -> Result<(), Box<dyn std::error::Error>> {
+        _params: &[impl AsRef<str>],
+    ) -> Result<(), PluginError> {
         let Some(item) = self.items.get(inner_index) else {
-            return Err(PluginError::ItemNotFound.into());
+            return Err(PluginError::ItemNotFound);
         };
 
-        let t = &item.inner_type;
-        let r = Self::execute_special(&mut self.sys_thread, &t, action);
-        if let Some(r) = r {
-            r.map_err(|s| PluginError::Err(s))?;
-            return Ok(());
-        }
-
-        let t = LauncherItemType::from_str(t);
+        let t = LauncherItemType::from_str(&item.inner_type);
         let Ok(t) = t else {
             return Err(PluginError::InnerTypeInvalid {
                 plugin_id: self.get_plugin_id().to_string(),
                 inner_type: item.inner_type.clone(),
-            }
-            .into());
+            });
         };
 
         match t {
             LauncherItemType::Sys => {
-                let action = &item.name;
-                let Ok(action) = SysAction::from_str(action) else {
-                    return Err(PluginError::Err("not a sys_action".to_string()).into());
+                let Ok(item) = SysActionEx::from_str(&item.name) else {
+                    return Err(PluginError::Msg(format!("error sys_action: {}", item.name)));
                 };
-                Self::execute_sys(&mut self.sys_thread, action)
+                Self::execute_sys(&mut self.sys_thread, item, action);
             }
             LauncherItemType::Web => todo!(),
             LauncherItemType::Scan => todo!(),

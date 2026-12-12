@@ -98,9 +98,19 @@ fn load_launcher_items(
     let path = path.as_ref();
     println!("use launcher-manifest: {}", path.to_string_lossy());
     if !path.exists() {
-        let mut file = File::create(path)?;
-        file.write_all(runner_helper::recommend_launcher_manifest().as_bytes())?;
         launcher_runtime.field_split_tag = None;
+        let mut context = String::new();
+
+        for ele in SysAction::iter() {
+            let sys_name = ele.to_string();
+            let line = launcher_runtime.gen_sys_line_simple(sys_name);
+            context.push_str(&line);
+            context.push('\n');
+        }
+        context.push('\n');
+        context.push_str(runner_helper::recommend_launcher_manifest());
+
+        File::create(path)?.write_all(context.as_bytes())?;
     }
 
     // let conetnt = fs::read_to_string(path)?;

@@ -18,13 +18,13 @@ pub struct PluginItem<'a, D: PluginDescTrait> {
 pub trait Plugin<'a, D: PluginDescTrait + 'a> {
     fn get_plugin_id(&self) -> &str;
     fn get_items(&self) -> &[PluginItem<'a, D>];
-    fn get_actions(&self, inner_index: usize) -> &[String];
+    fn get_actions(&self, inner_index: usize) -> &[&str];
     fn execute(
         &mut self,
         inner_index: usize,
         action: Option<&str>,
         params: &[impl AsRef<str>],
-    ) -> Result<(), Box<dyn Error>>;
+    ) -> Result<(), PluginError>;
 }
 
 #[derive(Debug, Error)]
@@ -36,6 +36,8 @@ pub enum PluginError {
         plugin_id: String,
         inner_type: String,
     },
-    #[error("error: {0}")]
-    Err(String),
+    #[error("{0}")]
+    Msg(String),
+    #[error(transparent)]
+    Err(#[from] Box<dyn Error>),
 }

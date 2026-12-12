@@ -17,7 +17,18 @@ pub struct LauncherRuntime {
     pub param_placeholder_tag: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, EnumIter, EnumString, strum::Display, strum::AsRefStr, strum::IntoStaticStr)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    EnumIter,
+    EnumString,
+    strum::Display,
+    strum::AsRefStr,
+    strum::IntoStaticStr,
+)]
 pub enum LauncherItemType {
     Sys,
     Web,
@@ -273,6 +284,33 @@ impl LauncherRuntime {
 
         Ok(LauncherParsed::One(item))
     }
+
+    /// 只实现 Sys 类型，因为该类型不同的下游实现可能支持的不同
+    pub fn gen_sys_line(&self, item: LauncherItem) -> String {
+        match item {
+            LauncherItem::Sys {
+                priority,
+                keywords,
+                name,
+            } => [
+                LauncherItemType::Sys.to_string(),
+                priority.to_string(),
+                keywords.join(" "),
+                name,
+            ]
+            .join(self.get_field_split_tag()),
+            _ => Default::default(),
+        }
+    }
+
+    pub fn gen_sys_line_simple(&self, name: String) -> String {
+        let item = LauncherItem::Sys {
+            priority: 0,
+            keywords: vec![name.to_ascii_lowercase()],
+            name,
+        };
+        self.gen_sys_line(item)
+    }
 }
 
 fn check_field_num(fields: &[&str], num: usize, line: &str) -> Result<(), LauncherParseError> {
@@ -389,6 +427,34 @@ mod tests {
     use strum::IntoEnumIterator;
 
     use super::*;
+
+    #[test]
+    fn test_gen_sys_line() {
+        let sys_names = ["0", "1", "a", "A"];
+        let launcher_runtime = LauncherRuntime::default();
+
+        for sys_name in sys_names {
+            let gen_line = launcher_runtime.gen_sys_line_simple(sys_name.to_string());
+            let r = launcher_runtime.parse_line(&gen_line);
+
+            let r = r.expect("parse failed");
+            let r = match r {
+                LauncherParsed::One(r) => r,
+                _ => panic!("not LauncherParsed::One"),
+            };
+            match r {
+                LauncherItem::Sys {
+                    priority: _,
+                    keywords,
+                    name,
+                } => {
+                    assert_eq!(sys_name.to_ascii_lowercase(), keywords[0]);
+                    assert_eq!(sys_name, name);
+                }
+                _ => panic!("not LauncherItem::Sys"),
+            }
+        }
+    }
 
     #[test]
     fn test_example() {
