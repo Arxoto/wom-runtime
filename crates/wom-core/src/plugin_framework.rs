@@ -1,43 +1,121 @@
-use std::{error::Error, fmt::Debug, path::PathBuf};
+use std::{collections::HashMap, fmt::Debug, iter::FusedIterator};
 
 use serde::Serialize;
-use thiserror::Error;
 
-pub trait PluginDescTrait: Debug + Clone + Serialize + From<String> + From<PathBuf> {}
+use crate::search::{self, HasKeywords, SearchResult};
+
+#[derive(Debug, Clone, Copy)]
+pub struct PluginItemId {
+    pub plugin_id: usize,
+    pub inner_index: usize,
+}
+
+#[derive(Debug, Clone)]
+pub struct PluginItemSearch<'a> {
+    pub keywords: &'a [String],
+    pub priority: i16,
+}
+
+impl<'a> HasKeywords for PluginItemSearch<'a> {
+    fn keywords(&self) -> impl Iterator<Item = &str> {
+        self.keywords.iter().map(|s| s.as_str())
+    }
+}
+
+/// 检索并排序
+///
+/// 由于实际数据在插件内部，因此排序必须在每次检索后进行，无法在插件初始化的时候完成
+pub fn search_sorted(
+    k_input: &str,
+    iter: impl Iterator<Item = Box<dyn Plugin>>,
+) -> SearchResult<PluginItemId> {
+    let mut res = SearchResult::new();
+
+    for plugin_imp in iter {
+        let plugin_id = plugin_imp.get_plugin_id();
+        let iter = PluginIter::new(plugin_imp.as_ref());
+        // let iter = PluginIter::new(&*plugin_imp);
+        let search_result = search::search_items(iter, k_input);
+        let search_result = search_result.map(move |(index, item)| {
+            (
+                PluginItemId {
+                    plugin_id,
+                    inner_index: index,
+                },
+                item.priority,
+            )
+        });
+        res.extend(search_result);
+    }
+
+    res.sort_by_key(|(_, p)| *p);
+    res.map(|(id, _)| id)
+}
 
 #[derive(Debug, Clone, Serialize)]
-pub struct PluginItem<'a, D: PluginDescTrait> {
-    pub plugin_id: &'a str,
+pub enum PluginItemActions {
+    /// 跟随插件元数据，根据 plugin_id + inner_type 找到对应的 action 列表
+    MetaData,
+    /// 自身独有的 action 列表
+    Owned(Vec<String>),
+}
+
+/// 实际显示的内容需要与插件本身的生命周期解耦合，因此不能引用任何东西
+#[derive(Debug, Clone, Serialize)]
+pub struct PluginItemDisplay {
     pub inner_type: String,
-    pub priority: i16,
-    pub keywords: Vec<String>,
     pub name: String,
-    pub desc: D,
+    pub desc: String,
+    pub actions: PluginItemActions,
 }
 
-pub trait Plugin<'a, D: PluginDescTrait + 'a> {
-    fn get_plugin_id(&self) -> &str;
-    fn get_items(&self) -> &[PluginItem<'a, D>];
-    fn get_actions(&self, inner_index: usize) -> &[&str];
-    fn execute(
-        &mut self,
-        inner_index: usize,
-        action: Option<&str>,
-        params: &[impl AsRef<str>],
-    ) -> Result<(), PluginError>;
+#[derive(Clone)]
+pub struct PluginIter<'a> {
+    pub plugin: &'a dyn Plugin,
+    pub index: usize,
 }
 
-#[derive(Debug, Error)]
-pub enum PluginError {
-    #[error("item not found")]
-    ItemNotFound,
-    #[error("inner type invalid ({inner_type} in {plugin_id})")]
-    InnerTypeInvalid {
-        plugin_id: String,
-        inner_type: String,
-    },
-    #[error("{0}")]
-    Msg(String),
-    #[error(transparent)]
-    Err(#[from] Box<dyn Error>),
+impl<'a> PluginIter<'a> {
+    pub fn new(plugin: &'a dyn Plugin) -> Self {
+        Self { plugin, index: 0 }
+    }
+}
+
+impl<'a> Iterator for PluginIter<'a> {
+    type Item = PluginItemSearch<'a>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let r = self.plugin.iter_get(self.index);
+        if r.is_some() {
+            self.index += 1;
+        }
+        r
+    }
+
+    /// 个数提示 下限和上限
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let remaining = self.plugin.iter_len().saturating_sub(self.index);
+        (remaining, Some(remaining))
+    }
+}
+
+/// 明确个数的迭代器
+impl<'a> ExactSizeIterator for PluginIter<'a> {
+    fn len(&self) -> usize {
+        self.plugin.iter_len().saturating_sub(self.index)
+    }
+}
+
+/// 一旦越界就一致为 None
+impl<'a> FusedIterator for PluginIter<'a> {}
+
+pub trait Plugin {
+    fn set_plugin_id(&mut self, id: usize);
+    fn get_plugin_id(&self) -> usize;
+
+    fn iter_len(&self) -> usize;
+    fn iter_get<'a>(&'a self, index: usize) -> Option<PluginItemSearch<'a>>;
+
+    fn get_display(&self, index: usize) -> Option<PluginItemDisplay>;
+    fn gen_meta_actions(&self) -> HashMap<String, Vec<String>>;
 }

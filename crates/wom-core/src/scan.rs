@@ -12,7 +12,18 @@ use walkdir::{DirEntry, WalkDir};
 // region: base_dir
 
 /// 基础目录常量
-#[derive(Debug, Clone, Copy, PartialEq, Eq, EnumIter, EnumString, strum::Display, strum::AsRefStr, strum::IntoStaticStr)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    EnumIter,
+    EnumString,
+    strum::Display,
+    strum::AsRefStr,
+    strum::IntoStaticStr,
+)]
 pub enum BaseDir {
     /// - Linux `$HOME/.config`
     /// - Windows RoamingAppData
@@ -99,7 +110,18 @@ impl BaseDir {
 
 /// 文件类型过滤
 #[repr(u8)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, EnumString, strum::Display, strum::AsRefStr, strum::IntoStaticStr, EnumIter)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    EnumString,
+    strum::Display,
+    strum::AsRefStr,
+    strum::IntoStaticStr,
+    EnumIter,
+)]
 pub enum FileType {
     File,
     Dir,

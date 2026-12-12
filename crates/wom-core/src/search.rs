@@ -4,20 +4,109 @@ pub trait HasKeywords {
 }
 
 pub struct SearchResult<T> {
-    pub list_eq: Vec<(usize, T)>,
-    pub list_starts_with: Vec<(usize, T)>,
-    pub list_contains: Vec<(usize, T)>,
-    pub list_match: Vec<(usize, T)>,
+    pub list_eq: Vec<T>,
+    pub list_starts_with: Vec<T>,
+    pub list_contains: Vec<T>,
+    pub list_match: Vec<T>,
 }
 
-pub fn search_items<'a, T: HasKeywords>(
-    items: impl Iterator<Item = &'a T>,
+impl<T> Default for SearchResult<T> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<T> SearchResult<T> {
+    pub fn new() -> Self {
+        Self {
+            list_eq: Vec::new(),
+            list_starts_with: Vec::new(),
+            list_contains: Vec::new(),
+            list_match: Vec::new(),
+        }
+    }
+
+    pub fn total(&self) -> usize {
+        self.list_eq.len()
+            + self.list_starts_with.len()
+            + self.list_contains.len()
+            + self.list_match.len()
+    }
+
+    pub fn extend(&mut self, other: Self) {
+        self.list_eq.extend(other.list_eq);
+        self.list_starts_with.extend(other.list_starts_with);
+        self.list_contains.extend(other.list_contains);
+        self.list_match.extend(other.list_match);
+    }
+
+    pub fn sort_by_key<K, F>(&mut self, f: F)
+    where
+        F: Copy + (FnMut(&T) -> K),
+        K: Ord,
+    {
+        self.list_eq.sort_by_key(f);
+        self.list_starts_with.sort_by_key(f);
+        self.list_contains.sort_by_key(f);
+        self.list_match.sort_by_key(f);
+    }
+
+    pub fn map<B, F>(self, f: F) -> SearchResult<B>
+    where
+        F: Copy + (FnMut(T) -> B),
+    {
+        SearchResult {
+            list_eq: self.list_eq.into_iter().map(f).collect(),
+            list_starts_with: self.list_starts_with.into_iter().map(f).collect(),
+            list_contains: self.list_contains.into_iter().map(f).collect(),
+            list_match: self.list_match.into_iter().map(f).collect(),
+        }
+    }
+
+    pub fn merge(self) -> SearchResultMerged<T> {
+        self.into()
+    }
+}
+
+pub struct SearchResultMerged<T> {
+    pub list: Vec<T>,
+    pub start_eq: usize,
+    pub start_starts_with: usize,
+    pub start_contains: usize,
+    pub start_match: usize,
+}
+
+impl<T> From<SearchResult<T>> for SearchResultMerged<T> {
+    fn from(value: SearchResult<T>) -> Self {
+        let capacity = value.total();
+        let mut list = Vec::with_capacity(capacity);
+
+        let start_eq = list.len();
+        list.extend(value.list_eq);
+        let start_starts_with = list.len();
+        list.extend(value.list_starts_with);
+        let start_contains = list.len();
+        list.extend(value.list_contains);
+        let start_match = list.len();
+        list.extend(value.list_match);
+        Self {
+            list,
+            start_eq,
+            start_starts_with,
+            start_contains,
+            start_match,
+        }
+    }
+}
+
+pub fn search_items<'a, T: HasKeywords + 'a>(
+    items: impl Iterator<Item = T>,
     k_input: &str,
-) -> SearchResult<&'a T> {
-    let mut list_eq: Vec<(usize, &'a T)> = Vec::new();
-    let mut list_starts_with: Vec<(usize, &'a T)> = Vec::new();
-    let mut list_contains: Vec<(usize, &'a T)> = Vec::new();
-    let mut list_match: Vec<(usize, &'a T)> = Vec::new();
+) -> SearchResult<(usize, T)> {
+    let mut list_eq: Vec<(usize, T)> = Vec::new();
+    let mut list_starts_with: Vec<(usize, T)> = Vec::new();
+    let mut list_contains: Vec<(usize, T)> = Vec::new();
+    let mut list_match: Vec<(usize, T)> = Vec::new();
 
     for (index, ele) in items.enumerate() {
         let mode = ele

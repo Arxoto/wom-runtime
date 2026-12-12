@@ -184,20 +184,9 @@ impl CliEngine {
         }
 
         let search_result = search::search_items(self.items.iter(), k_input);
-
-        let capacity = search_result.list_eq.len()
-            + search_result.list_starts_with.len()
-            + search_result.list_contains.len()
-            + search_result.list_match.len();
-        let mut searched_indexs: Vec<usize> = Vec::with_capacity(capacity);
-        for ll in &[
-            search_result.list_eq,
-            search_result.list_starts_with,
-            search_result.list_contains,
-            search_result.list_match,
-        ] {
-            searched_indexs.extend(ll.iter().map(|(i, _)| *i));
-        }
+        let search_result = search_result.map(|(i, _)| i);
+        let search_result = search_result.merge();
+        let searched_indexs = search_result.list;
 
         self.search_k = Some(k_input.to_string());
         self.searched_indexs = searched_indexs;
@@ -245,8 +234,8 @@ impl CliEngine {
             let Some(item) = self.items.get(index) else {
                 break;
             };
-            let desc = match item {
-                LauncherItem::Sys { .. } => "",
+            let desc: &str = match item {
+                LauncherItem::Sys { action, .. } => action,
                 LauncherItem::Web { url, .. } => url,
                 LauncherItem::Scan { path, .. } => &path.to_string_lossy(),
                 LauncherItem::Snip { snippets, .. } => &snippets.replace("\n", "\n             | "),
@@ -394,13 +383,13 @@ input `<command> [param]` to execute command;
                     let name = item.get_name();
                     println!("run item: < {name} > ...");
                     let result: Result<(), CliError> = match item {
-                        LauncherItem::Sys { name, .. } => {
-                            if let Ok(sys_action) = SysAction::from_str(name) {
+                        LauncherItem::Sys { action, .. } => {
+                            if let Ok(sys_action) = SysAction::from_str(action) {
                                 self.sys_action_handler
                                     .execute(sys_action)
                                     .map_err(|e| e.into())
                             } else {
-                                Err(CliError::UnknownSystemAction(name.to_string()))
+                                Err(CliError::UnknownSystemAction(action.to_string()))
                             }
                         }
                         LauncherItem::Web { url, .. } => {

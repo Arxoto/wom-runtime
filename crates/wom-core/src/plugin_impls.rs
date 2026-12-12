@@ -1,41 +1,19 @@
-use std::{path::PathBuf, str::FromStr};
+use std::{collections::HashMap, str::FromStr};
 
-use serde::Serialize;
 use strum::{EnumIter, EnumString};
 
 use crate::{
     launcher::{LauncherItem, LauncherItemType, LauncherRuntime},
-    plugin_framework::{Plugin, PluginDescTrait, PluginError, PluginItem},
+    plugin_framework::{Plugin, PluginItemActions, PluginItemDisplay, PluginItemSearch},
     sys_action::SysAction,
     sys_thread::SysThread,
 };
-
-#[derive(Debug, Clone, Serialize)]
-pub enum PluginDesc {
-    None,
-    Str(String),
-    Path(PathBuf),
-}
-
-impl From<String> for PluginDesc {
-    fn from(value: String) -> Self {
-        Self::Str(value)
-    }
-}
-
-impl From<PathBuf> for PluginDesc {
-    fn from(value: PathBuf) -> Self {
-        Self::Path(value)
-    }
-}
-
-impl PluginDescTrait for PluginDesc {}
 
 // region: launcher
 
 pub const PLUGIN_ID_LAUNCHER: &str = "launcher";
 
-/// 基于 [`SysAction`] 增强
+/// 基于 [`SysAction`] 封装，仅用于显示，实际触发仍然直接使用 [`SysAction`]
 #[derive(
     Debug,
     Clone,
@@ -58,193 +36,149 @@ pub enum SysActionEx {
     TurnOffMonitors,
 }
 
-impl From<LauncherItem> for PluginItem<'static, PluginDesc> {
-    fn from(value: LauncherItem) -> Self {
-        let plugin_id = PLUGIN_ID_LAUNCHER;
-        let inner_type = value.get_type().to_string();
-        match value {
-            LauncherItem::Sys {
-                priority,
-                keywords,
-                name,
-            } => Self {
-                plugin_id,
-                inner_type,
-                priority,
-                keywords,
-                name,
-                desc: PluginDesc::None,
-            },
-            LauncherItem::Web {
-                priority,
-                keywords,
-                name,
-                url,
-            } => Self {
-                plugin_id,
-                inner_type,
-                priority,
-                keywords,
-                name,
-                desc: url.into(),
-            },
-            LauncherItem::Scan {
-                priority,
-                keywords,
-                name,
-                path,
-            } => Self {
-                plugin_id,
-                inner_type,
-                priority,
-                keywords,
-                name,
-                desc: path.into(),
-            },
-            LauncherItem::Snip {
-                priority,
-                keywords,
-                name,
-                snippets,
-            } => Self {
-                plugin_id,
-                inner_type,
-                priority,
-                keywords,
-                name,
-                desc: snippets.into(),
-            },
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    EnumIter,
+    EnumString,
+    strum::Display,
+    strum::AsRefStr,
+    strum::IntoStaticStr,
+)]
+pub enum ItemAction {
+    Open,
+    Reveal,
+    Copy,
+}
+
+impl<'a> From<&'a LauncherItem> for PluginItemSearch<'a> {
+    fn from(value: &'a LauncherItem) -> Self {
+        Self {
+            keywords: value.get_keywords(),
+            priority: value.get_priority(),
         }
     }
 }
 
 pub struct LauncherPlugin {
+    pub id: usize,
+
     pub sys_thread: SysThread,
     pub launcher_runtime: LauncherRuntime,
 
-    pub items: Vec<PluginItem<'static, PluginDesc>>,
-
-    actions_sys_when_awake: Vec<&'static str>,
-    actions_sys_not_awake: Vec<&'static str>,
-    actions_web: Vec<&'static str>,
-    actions_scan: Vec<&'static str>,
-    actions_snip: Vec<&'static str>,
+    pub items: Vec<LauncherItem>,
 }
 
 impl LauncherPlugin {
     fn new(
         sys_thread: SysThread,
         launcher_runtime: LauncherRuntime,
-        items: Vec<PluginItem<'static, PluginDesc>>,
+        items: Vec<LauncherItem>,
     ) -> Self {
         Self {
+            id: Default::default(),
             sys_thread,
             launcher_runtime,
             items,
-            actions_sys_when_awake: vec![SysAction::CancelAwake.into()],
-            actions_sys_not_awake: vec![SysAction::KeepAwake.into(), SysAction::KeepDsiplay.into()],
-            actions_web: vec![],
-            actions_scan: vec![],
-            actions_snip: vec![],
         }
     }
 
-    fn actions_sys(&self, action: SysActionEx) -> &[&str] {
+    fn actions_sys(&self, action: &str) -> Vec<String> {
+        let action = SysActionEx::from_str(action);
+        let Ok(action) = action else {
+            return Vec::new();
+        };
         match action {
             SysActionEx::SwitchAwake => {
                 if self.sys_thread.current_keep_awake_type().is_none() {
-                    &self.actions_sys_not_awake
+                    vec![
+                        SysAction::KeepAwake.to_string(),
+                        SysAction::KeepDsiplay.to_string(),
+                    ]
                 } else {
-                    &self.actions_sys_when_awake
+                    vec![SysAction::CancelAwake.to_string()]
                 }
             }
-            _ => &[],
+            SysActionEx::SysShutdown => vec![SysAction::SysShutdown.to_string()],
+            SysActionEx::SysReboot => vec![SysAction::SysReboot.to_string()],
+            SysActionEx::SysHibernate => vec![SysAction::SysHibernate.to_string()],
+            SysActionEx::SysSleep => vec![SysAction::SysSleep.to_string()],
+            SysActionEx::TurnOffMonitors => vec![SysAction::TurnOffMonitors.to_string()],
         }
     }
 
-    fn execute_sys(sys_thread: &mut SysThread, item: SysActionEx, action: Option<&str>) {
-        let action = match item {
-            SysActionEx::SysShutdown => SysAction::SysShutdown,
-            SysActionEx::SysReboot => SysAction::SysReboot,
-            SysActionEx::SysHibernate => SysAction::SysHibernate,
-            SysActionEx::SysSleep => SysAction::SysSleep,
-            SysActionEx::SwitchAwake => {
-                let Some(action) = action else {
-                    return;
-                };
-                let Ok(action) = SysAction::from_str(action) else {
-                    return;
-                };
-                action
-            }
-            SysActionEx::TurnOffMonitors => SysAction::TurnOffMonitors,
+    fn gen_display(&self, item: &LauncherItem) -> PluginItemDisplay {
+        let inner_type = item.get_type().to_string();
+        let name = item.get_name().to_owned();
+        let (desc, actions) = match item {
+            LauncherItem::Sys { action, .. } => (
+                "".to_owned(),
+                PluginItemActions::Owned(self.actions_sys(action)),
+            ),
+            LauncherItem::Web { url, .. } => (url.clone(), PluginItemActions::MetaData),
+            LauncherItem::Scan { path, .. } => (
+                path.to_string_lossy().into_owned(),
+                PluginItemActions::MetaData,
+            ),
+            LauncherItem::Snip { snippets, .. } => (snippets.clone(), PluginItemActions::MetaData),
         };
-        sys_thread.send_action(action);
+
+        PluginItemDisplay {
+            inner_type,
+            name,
+            desc,
+            actions,
+        }
+    }
+
+    fn gen_meta_actions(&self) -> HashMap<String, Vec<String>> {
+        HashMap::from([
+            (
+                LauncherItemType::Web.to_string(),
+                vec![ItemAction::Open.to_string()],
+            ),
+            (
+                LauncherItemType::Scan.to_string(),
+                vec![
+                    ItemAction::Open.to_string(),
+                    ItemAction::Reveal.to_string(),
+                    ItemAction::Copy.to_string(),
+                ],
+            ),
+            (
+                LauncherItemType::Snip.to_string(),
+                vec![ItemAction::Copy.to_string()],
+            ),
+        ])
     }
 }
 
-impl Plugin<'static, PluginDesc> for LauncherPlugin {
-    fn get_plugin_id(&self) -> &str {
-        PLUGIN_ID_LAUNCHER
+impl Plugin for LauncherPlugin {
+    fn set_plugin_id(&mut self, id: usize) {
+        self.id = id
     }
 
-    fn get_items(&self) -> &[PluginItem<'static, PluginDesc>] {
-        &self.items
+    fn get_plugin_id(&self) -> usize {
+        self.id
     }
 
-    fn get_actions(&self, inner_index: usize) -> &[&str] {
-        let Some(item) = self.items.get(inner_index) else {
-            return &[];
-        };
-
-        let t = LauncherItemType::from_str(&item.inner_type);
-        let Ok(t) = t else {
-            return &[];
-        };
-        match t {
-            LauncherItemType::Sys => {
-                let Ok(action) = SysActionEx::from_str(&item.name) else {
-                    return &[];
-                };
-                self.actions_sys(action)
-            }
-            LauncherItemType::Web => &self.actions_web,
-            LauncherItemType::Scan => &self.actions_scan,
-            LauncherItemType::Snip => &self.actions_snip,
-        }
+    fn iter_len(&self) -> usize {
+        self.items.len()
     }
 
-    fn execute(
-        &mut self,
-        inner_index: usize,
-        action: Option<&str>,
-        _params: &[impl AsRef<str>],
-    ) -> Result<(), PluginError> {
-        let Some(item) = self.items.get(inner_index) else {
-            return Err(PluginError::ItemNotFound);
-        };
+    fn iter_get<'a>(&'a self, index: usize) -> Option<PluginItemSearch<'a>> {
+        self.items.get(index).map(From::from)
+    }
 
-        let t = LauncherItemType::from_str(&item.inner_type);
-        let Ok(t) = t else {
-            return Err(PluginError::InnerTypeInvalid {
-                plugin_id: self.get_plugin_id().to_string(),
-                inner_type: item.inner_type.clone(),
-            });
-        };
+    fn get_display(&self, index: usize) -> Option<PluginItemDisplay> {
+        self.items.get(index).map(|item| self.gen_display(item))
+    }
 
-        match t {
-            LauncherItemType::Sys => {
-                let Ok(item) = SysActionEx::from_str(&item.name) else {
-                    return Err(PluginError::Msg(format!("error sys_action: {}", item.name)));
-                };
-                Self::execute_sys(&mut self.sys_thread, item, action);
-            }
-            LauncherItemType::Web => todo!(),
-            LauncherItemType::Scan => todo!(),
-            LauncherItemType::Snip => todo!(),
-        }
-
-        Ok(())
+    fn gen_meta_actions(&self) -> HashMap<String, Vec<String>> {
+        self.gen_meta_actions()
     }
 }
 

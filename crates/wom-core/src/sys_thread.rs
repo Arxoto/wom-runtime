@@ -3,7 +3,7 @@
 use std::{
     sync::{
         Arc, Mutex,
-        mpsc::{self, Sender},
+        mpsc::{self, Receiver, Sender},
     },
     thread::{self, JoinHandle},
 };
@@ -18,9 +18,15 @@ pub type ReplyFn = Box<dyn FnOnce(ActionResult) + Send + 'static>;
 
 pub const THREAD_NAME: &str = "sys-action-handler-thread";
 
+pub enum SysReply {
+    None,
+    Channel(Sender<ActionResult>),
+    Fn(ReplyFn),
+}
+
 pub struct SysCommand {
     pub action: SysAction,
-    pub reply: Option<ReplyFn>,
+    pub reply: SysReply,
 }
 
 pub struct SysThread {
@@ -40,8 +46,12 @@ impl SysThread {
             .spawn(move || {
                 for cmd in rx {
                     let res = { inner_cloned.lock().unwrap().execute(cmd.action) };
-                    if let Some(reply) = cmd.reply {
-                        reply(res);
+                    match cmd.reply {
+                        SysReply::None => {}
+                        SysReply::Channel(sender) => {
+                            let _ = sender.send(res);
+                        }
+                        SysReply::Fn(f) => f(res),
                     }
                 }
                 // rx 结束，所有 Sender 已 drop
@@ -54,22 +64,32 @@ impl SysThread {
         })
     }
 
-    /// 用 [`std::sync::mpsc::channel`] 或 `tokio::sync::oneshot::channel` 下游自己选择
+    /// 用 `tokio::sync::oneshot::channel` 或其他，由下游自己选择
     pub fn send_with_reply(&self, action: SysAction, reply: ReplyFn) -> bool {
         self.send(SysCommand {
             action,
-            reply: Some(reply),
+            reply: SysReply::Fn(reply),
         })
+    }
+
+    /// 通过 [`std::sync::mpsc::channel`] 传递结果
+    pub fn send_with_channel(&self, action: SysAction) -> (bool, Receiver<ActionResult>) {
+        let (tx, rx) = mpsc::channel::<ActionResult>();
+        let send_suc = self.send(SysCommand {
+            action,
+            reply: SysReply::Channel(tx),
+        });
+        (send_suc, rx)
     }
 
     pub fn send_action(&self, action: SysAction) -> bool {
         self.send(SysCommand {
             action,
-            reply: None,
+            reply: SysReply::None,
         })
     }
 
-    fn send(&self, cmd: SysCommand) -> bool {
+    pub fn send(&self, cmd: SysCommand) -> bool {
         self.tx.as_ref().and_then(|tx| tx.send(cmd).ok()).is_some()
     }
 

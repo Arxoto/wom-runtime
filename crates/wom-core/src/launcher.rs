@@ -44,6 +44,7 @@ impl LauncherItemType {
                 "0".to_string(),
                 "keyword1 keyword2".to_string(),
                 "name_to_display".to_string(),
+                "action_to_run".to_string(),
             ],
             LauncherItemType::Web => vec![
                 LauncherItemType::Web.to_string(),
@@ -77,6 +78,7 @@ pub enum LauncherItem {
         priority: i16,
         keywords: Vec<String>,
         name: String,
+        action: String,
     },
     /// 网页
     Web {
@@ -137,6 +139,12 @@ impl LauncherItem {
 }
 
 impl HasKeywords for LauncherItem {
+    fn keywords(&self) -> impl Iterator<Item = &str> {
+        self.get_keywords().iter().map(|s| s.as_str())
+    }
+}
+
+impl HasKeywords for &LauncherItem {
     fn keywords(&self) -> impl Iterator<Item = &str> {
         self.get_keywords().iter().map(|s| s.as_str())
     }
@@ -215,14 +223,16 @@ impl LauncherRuntime {
         let item: LauncherItem =
             match item_type {
                 LauncherItemType::Sys => {
-                    check_field_num(&fields, 3, line)?;
+                    check_field_num(&fields, 4, line)?;
                     let priority = parse_priority(fields[1])?;
                     let keywords = split_keywords(fields[2]);
                     let name = fields[3].to_string();
+                    let action = fields[4].to_string();
                     LauncherItem::Sys {
                         priority,
                         keywords,
                         name,
+                        action,
                     }
                 }
                 LauncherItemType::Web => {
@@ -292,22 +302,25 @@ impl LauncherRuntime {
                 priority,
                 keywords,
                 name,
+                action,
             } => [
                 LauncherItemType::Sys.to_string(),
                 priority.to_string(),
                 keywords.join(" "),
                 name,
+                action,
             ]
             .join(self.get_field_split_tag()),
             _ => Default::default(),
         }
     }
 
-    pub fn gen_sys_line_simple(&self, name: String) -> String {
+    pub fn gen_sys_line_simple(&self, action: String) -> String {
         let item = LauncherItem::Sys {
             priority: 0,
-            keywords: vec![name.to_ascii_lowercase()],
-            name,
+            keywords: vec![action.to_ascii_lowercase()],
+            name: action.clone(),
+            action,
         };
         self.gen_sys_line(item)
     }
@@ -447,9 +460,11 @@ mod tests {
                     priority: _,
                     keywords,
                     name,
+                    action,
                 } => {
                     assert_eq!(sys_name.to_ascii_lowercase(), keywords[0]);
                     assert_eq!(sys_name, name);
+                    assert_eq!(sys_name, action);
                 }
                 _ => panic!("not LauncherItem::Sys"),
             }
@@ -474,6 +489,7 @@ mod tests {
                         priority: _,
                         keywords: _,
                         name: _,
+                        action: _,
                     } => {
                         // skip check
                     }
