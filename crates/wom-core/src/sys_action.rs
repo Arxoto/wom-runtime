@@ -1,6 +1,6 @@
 use strum::{EnumIter, EnumString};
 
-use crate::{Result, platform};
+use crate::Result;
 
 #[derive(
     Debug,
@@ -88,7 +88,8 @@ impl SysActionHandler {
             }
             #[cfg(windows)]
             SysAction::TurnOffMonitors => {
-                platform::turn_off_monitors()?;
+                use crate::platform::monoff;
+                monoff::turn_off_monitors()?;
             }
         }
         Ok(())

@@ -18,6 +18,7 @@ percent-encoding = "2.3"
 ctrlc = "3.5"
 arboard = { version = "3.7", features = ["wayland-data-control"] }
 open = { version = "5.4", features = ["shellexecute-on-windows"] }
+opener = { version = "0.9", features = ["reveal"] }
 windows = { version = "0.62", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
@@ -33,3 +34,6 @@ ratatui = "0.30.2"
 color-eyre = "0.6.5"
 unicode-width = "0.2.3"
 wom-core = { path = "crates/wom-core" }
+wom-runner-clipboard = { path = "crates/wom-runner-clipboard" }
+wom-runner-open = { path = "crates/wom-runner-open" }
+wom-runner-reveal = { path = "crates/wom-runner-reveal" }

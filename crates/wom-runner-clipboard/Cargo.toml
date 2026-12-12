@@ -1,0 +1,8 @@
+[package]
+name = "wom-runner-clipboard"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+arboard.workspace = true

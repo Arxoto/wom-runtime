@@ -41,7 +41,13 @@ impl Default for Clipboard {
     }
 }
 
-#[allow(dead_code)]
+// 正常退出的兜底措施
+impl Drop for Clipboard {
+    fn drop(&mut self) {
+        self.cleanup();
+    }
+}
+
 impl Clipboard {
     fn with_clipboard<T>(
         &self,

@@ -1,5 +1,3 @@
-mod clipboard;
-
 use std::{
     fs::{self, File},
     io::{self, BufRead, BufReader, Write},
@@ -16,8 +14,8 @@ use wom_core::{
     runner_helper, search,
     sys_action::{SysAction, SysActionHandler},
 };
-
-use crate::clipboard::{Clipboard, ClipboardError};
+use wom_runner_clipboard::{Clipboard, ClipboardError};
+use wom_runner_open::{OpenError, open_that};
 
 const DISPLAY_LINES_IN_PAGE: usize = 10;
 const DISPLAY_ITEM_NAME_WIDTH: usize = 50;
@@ -402,11 +400,11 @@ input `<command> [param]` to execute command;
                             let params = &params;
                             let s = url.clone();
                             let s = &self.launcher_runtime.replace_params(s, params);
-                            open::that(s).map_err(|e| CliError::FailedOpen(url.clone(), e))
+                            open_that(s).map_err(|e| CliError::FailedOpen(url.clone(), e))
                         }
                         LauncherItem::Scan { path, .. } => {
                             println!("open path ...");
-                            open::that(path).map_err(|e| {
+                            open_that(path).map_err(|e| {
                                 CliError::FailedOpen(path.to_string_lossy().into_owned(), e)
                             })
                         }
@@ -446,7 +444,7 @@ enum CliError {
     #[error(transparent)]
     WomLibError(#[from] wom_core::Error),
     #[error("failed open: {0}")]
-    FailedOpen(String, #[source] std::io::Error),
+    FailedOpen(String, #[source] OpenError),
     #[error("failed clipboard")]
     FailedClipboard(#[from] ClipboardError),
 }

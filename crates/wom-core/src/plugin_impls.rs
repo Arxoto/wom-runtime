@@ -73,7 +73,7 @@ pub struct LauncherPlugin {
 }
 
 impl LauncherPlugin {
-    fn new(
+    pub fn new(
         sys_thread: SysThread,
         launcher_runtime: LauncherRuntime,
         items: Vec<LauncherItem>,
