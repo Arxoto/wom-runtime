@@ -1,4 +1,4 @@
-use std::{path::PathBuf, str::FromStr};
+use std::{io, path::PathBuf, str::FromStr};
 
 use strum::{EnumIter, EnumString};
 use thiserror::Error;
@@ -15,6 +15,13 @@ pub const DEFAULT_PARAM_PLACEHOLDER: &str = "{}";
 pub struct LauncherRuntime {
     pub field_split_tag: Option<String>,
     pub param_placeholder_tag: Option<String>,
+}
+
+impl LauncherRuntime {
+    pub fn init(&mut self) {
+        self.field_split_tag = None;
+        self.param_placeholder_tag = None;
+    }
 }
 
 #[derive(
@@ -154,6 +161,8 @@ impl HasKeywords for &LauncherItem {
 pub enum LauncherParseError {
     #[error("unknown LauncherItemType: {0}")]
     UnknownType(String),
+    #[error("file open/read error: {0}")]
+    Io(#[from] io::Error),
     /// 字段数不对
     #[error("wrong number of fields: {0}")]
     WrongFieldNumber(String),

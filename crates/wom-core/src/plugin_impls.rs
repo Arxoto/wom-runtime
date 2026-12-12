@@ -11,8 +11,6 @@ use crate::{
 
 // region: launcher
 
-pub const PLUGIN_ID_LAUNCHER: &str = "launcher";
-
 /// 基于 [`SysAction`] 封装，仅用于显示，实际触发仍然直接使用 [`SysAction`]
 #[derive(
     Debug,
@@ -50,6 +48,7 @@ pub enum SysActionEx {
 )]
 pub enum ItemAction {
     Open,
+    #[cfg(feature = "reveal")]
     Reveal,
     Copy,
 }
@@ -144,6 +143,7 @@ impl LauncherPlugin {
                 LauncherItemType::Scan.to_string(),
                 vec![
                     ItemAction::Open.to_string(),
+                    #[cfg(feature = "reveal")]
                     ItemAction::Reveal.to_string(),
                     ItemAction::Copy.to_string(),
                 ],

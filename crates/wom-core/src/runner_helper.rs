@@ -2,17 +2,123 @@
 //!
 //! - percent_encoding - url 库的底层依赖，由 Servo 项目组维护
 
+use std::{
+    fs::{self, File},
+    io::{self, BufRead, BufReader, Write},
+    path::{Path, PathBuf},
+};
+
 use percent_encoding::{NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
+use serde::{Deserialize, Serialize};
 use strum::IntoEnumIterator;
+use thiserror::Error;
 
 use crate::{
-    launcher::{self, LauncherItemType},
+    launcher::{
+        self, LauncherItem, LauncherItemType, LauncherParseError, LauncherParsed, LauncherRuntime,
+    },
     scan::{BaseDir, FileType},
     sys_action::SysAction,
 };
 
+#[derive(Debug, Error)]
+pub enum WomConfigError {
+    #[error("home dir not found")]
+    HomeNotFound,
+    #[error("io error, {0}")]
+    Io(#[from] io::Error),
+    #[error("json error, {0}")]
+    Json(#[from] serde_json::Error),
+}
+
+pub fn wom_config_dir() -> Result<PathBuf, WomConfigError> {
+    let home_dir = dirs::home_dir().ok_or(WomConfigError::HomeNotFound)?;
+    let config_dir = home_dir.join(".wom");
+    if !config_dir.exists() {
+        fs::create_dir_all(config_dir.clone())?;
+    }
+    Ok(config_dir)
+}
+
+pub fn wom_config_json_path(prefix: &str) -> Result<PathBuf, WomConfigError> {
+    let dir = wom_config_dir()?;
+    let file_name = format!("{}.config.json", prefix);
+    Ok(dir.join(file_name))
+}
+
+pub fn load_config_with_default<T>(config_file: impl AsRef<Path>) -> Result<T, WomConfigError>
+where
+    T: Default + for<'a> Deserialize<'a> + Serialize,
+{
+    if config_file.as_ref().exists() {
+        let file = File::open(config_file)?;
+        let config: T = serde_json::from_reader(file)?;
+        Ok(config)
+    } else {
+        let file = File::create(config_file)?;
+        let config = T::default();
+        serde_json::to_writer_pretty(file, &config)?;
+        Ok(config)
+    }
+}
+
+pub fn wom_launcher_manifest_path(prefix: &str) -> Result<PathBuf, WomConfigError> {
+    let dir = wom_config_dir()?;
+    let file_name = format!("{}.launcher-manifest.txt", prefix);
+    Ok(dir.join(file_name))
+}
+
+/// 会重置 [`LauncherRuntime::init`]
+pub fn create_recommend_launcher_manifest_file<T>(
+    launcher_runtime: &mut LauncherRuntime,
+    file_path: impl AsRef<Path>,
+) -> Result<(), WomConfigError>
+where
+    T: IntoEnumIterator + ToString,
+{
+    launcher_runtime.init();
+    let mut context = String::new();
+
+    for ele in T::iter() {
+        let sys_name = ele.to_string();
+        let line = launcher_runtime.gen_sys_line_simple(sys_name);
+        context.push_str(&line);
+        context.push('\n');
+    }
+    context.push('\n');
+    context.push_str(recommend_launcher_manifest());
+
+    // 覆盖写或新建
+    File::create(file_path)?.write_all(context.as_bytes())?;
+    Ok(())
+}
+
 pub fn recommend_launcher_manifest() -> &'static str {
     include_str!("../recommend-launcher-manifest.txt")
+}
+
+pub fn parse_launcher_manifest(
+    launcher_runtime: &LauncherRuntime,
+    file_path: impl AsRef<Path>,
+) -> Result<Vec<LauncherItem>, LauncherParseError> {
+    // let conetnt = fs::read_to_string(file_path)?;
+    let file = File::open(file_path)?;
+    let reader = BufReader::new(file);
+
+    let mut items: Vec<LauncherItem> = Vec::new();
+    for line in reader.lines() {
+        let line = line?;
+
+        let parsed = launcher_runtime.parse_line(&line)?;
+
+        match parsed {
+            LauncherParsed::None => {}
+            LauncherParsed::One(launcher_item) => items.push(launcher_item),
+            LauncherParsed::Vec(launcher_items) => items.extend(launcher_items),
+        }
+    }
+
+    Ok(items)
 }
 
 /// 提示用户有哪些枚举类型

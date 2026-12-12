@@ -8,7 +8,7 @@ pub type ClipboardResult<T> = Result<T, ClipboardError>;
 /// Errors that can occur while interacting with the system clipboard.
 #[derive(Debug, thiserror::Error)]
 pub enum ClipboardError {
-    #[error("{0}")]
+    #[error("Clipboard error, {0}")]
     Clipboard(String),
 }
 

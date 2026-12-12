@@ -5,14 +5,14 @@ use crate::launcher::LauncherParseError;
 #[derive(Debug, Error)]
 #[non_exhaustive]
 pub enum Error {
-    #[error(transparent)]
+    #[error("launcher parse failed: {0}")]
     LauncherError(#[from] LauncherParseError),
 
     #[cfg(windows)]
-    #[error(transparent)]
+    #[error("windows platform error: {0}")]
     WindowsError(#[from] windows::core::Error),
 
-    #[error(transparent)]
+    #[error("keepawake error, {0}")]
     KeepAwakeError(#[from] keepawake::Error),
 }
 

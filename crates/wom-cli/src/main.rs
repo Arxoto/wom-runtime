@@ -1,6 +1,5 @@
 use std::{
-    fs::{self, File},
-    io::{self, BufRead, BufReader, Write},
+    io::{self, BufRead, Write},
     path::{Path, PathBuf},
     str::FromStr,
 };
@@ -11,12 +10,17 @@ use strum::IntoEnumIterator;
 use thiserror::Error;
 use wom_core::{
     launcher::{LauncherItem, LauncherItemType, LauncherRuntime},
-    runner_helper, search,
+    runner_helper::{
+        self, create_recommend_launcher_manifest_file, load_config_with_default,
+        parse_launcher_manifest, wom_config_json_path, wom_launcher_manifest_path,
+    },
+    search,
     sys_action::{SysAction, SysActionHandler},
 };
 use wom_runner_clipboard::{Clipboard, ClipboardError};
 use wom_runner_open::{OpenError, open_that};
 
+const PREFIX_TAG: &str = "cli";
 const DISPLAY_LINES_IN_PAGE: usize = 10;
 const DISPLAY_ITEM_NAME_WIDTH: usize = 50;
 
@@ -42,38 +46,16 @@ impl Default for Config {
     }
 }
 
-fn config_dir() -> Result<PathBuf> {
-    let home_dir = dirs::home_dir().ok_or(CliError::HomeNotFound)?;
-    let config_dir = home_dir.join(".wom");
-    if !config_dir.exists() {
-        fs::create_dir_all(config_dir.clone())?;
-    }
-    Ok(config_dir)
-}
-
 fn load_config() -> Result<Config> {
-    let config_file = config_dir()?.join("config.json");
+    let config_file = wom_config_json_path(PREFIX_TAG)?;
     println!("use config_file: {}", config_file.to_string_lossy());
-    if config_file.exists() {
-        let file = File::open(config_file)?;
-        let config: Config = serde_json::from_reader(file)?;
-        Ok(config)
-    } else {
-        let file = File::create(config_file)?;
-        let config = Config::default();
-        serde_json::to_writer_pretty(file, &config)?;
-        Ok(config)
-    }
-}
-
-fn default_launcher_manifest_path() -> Result<PathBuf> {
-    Ok(config_dir()?.join("launcher-manifest.txt"))
+    Ok(load_config_with_default(config_file)?)
 }
 
 impl Config {
     fn get_launcher_manifest_path(&self) -> Result<PathBuf> {
         if self.launcher_manifest.is_empty() {
-            default_launcher_manifest_path()
+            Ok(wom_launcher_manifest_path(PREFIX_TAG)?)
         } else {
             Ok(PathBuf::from(self.launcher_manifest.clone()))
         }
@@ -91,42 +73,15 @@ fn load_launcher_items(
     path: impl AsRef<Path>,
     launcher_runtime: &mut LauncherRuntime,
 ) -> Result<Vec<LauncherItem>> {
-    let mut items: Vec<LauncherItem> = Vec::new();
-
     let path = path.as_ref();
     println!("use launcher-manifest: {}", path.to_string_lossy());
+
     if !path.exists() {
-        launcher_runtime.field_split_tag = None;
-        let mut context = String::new();
-
-        for ele in SysAction::iter() {
-            let sys_name = ele.to_string();
-            let line = launcher_runtime.gen_sys_line_simple(sys_name);
-            context.push_str(&line);
-            context.push('\n');
-        }
-        context.push('\n');
-        context.push_str(runner_helper::recommend_launcher_manifest());
-
-        File::create(path)?.write_all(context.as_bytes())?;
+        create_recommend_launcher_manifest_file::<SysAction>(launcher_runtime, path)?;
     }
 
-    // let conetnt = fs::read_to_string(path)?;
-    let file = File::open(path)?;
-
-    let reader = BufReader::new(file);
-    for line in reader.lines() {
-        let line = line?;
-
-        let parsed = launcher_runtime.parse_line(&line)?;
-
-        match parsed {
-            wom_core::launcher::LauncherParsed::None => {}
-            wom_core::launcher::LauncherParsed::One(launcher_item) => items.push(launcher_item),
-            wom_core::launcher::LauncherParsed::Vec(launcher_items) => items.extend(launcher_items),
-        }
-    }
-
+    let mut items = parse_launcher_manifest(launcher_runtime, path)?;
+    // cli 中只有 launcher items 因此可以提前排序
     items.sort_by_key(|item| item.get_priority());
     Ok(items)
 }
