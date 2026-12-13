@@ -6,10 +6,10 @@ use std::{
 
 use ratatui::{
     Frame,
-    layout::{Constraint, Layout, Position, Rect},
+    layout::{Alignment, Constraint, Layout, Position, Rect},
     style::{Color, Style},
     text::{Line, Span},
-    widgets::{Block, Borders},
+    widgets::{Block, Borders, Paragraph},
 };
 use unicode_width::UnicodeWidthChar;
 use wom_core::plugin_framework::{PluginItemActions, PluginItemDisplay};
@@ -18,17 +18,25 @@ pub const DEFAULT_POPUP_INTERVAL: Duration = Duration::from_secs(2);
 const INPUT_PREFIX: &str = "> ";
 const INPUT_PREFIX_WIDTH: u16 = 2;
 
+const TYPE_WIDTH: u16 = 10;
+const ACTION_WIDTH: u16 = 20;
+
 fn char_width(c: char) -> u16 {
     UnicodeWidthChar::width(c).unwrap_or(0) as u16
 }
 
 pub struct Theme {
-    pub text: Style,
-    pub border: Style,
     pub title: Style,
+    pub border: Style,
+    pub text: Style,
+    pub marked: Style,
     pub highlight: Style,
     pub downplay: Style,
     pub tips: Style,
+
+    pub marked_selected: Style,
+    pub highlight_selected: Style,
+    pub text_selected: Style,
 }
 
 pub struct RenderEngine {
@@ -38,7 +46,6 @@ pub struct RenderEngine {
     /// 显示 items 和对应的 action_index
     items_action: Option<Vec<(PluginItemDisplay, usize)>>,
     selected_index: usize,
-    display_offset: usize,
     action_metadata: HashMap<usize, HashMap<String, Vec<String>>>,
 
     popup_content: Option<String>,
@@ -54,18 +61,21 @@ impl RenderEngine {
             chars: Vec::new(),
             items_action: None,
             selected_index: 0,
-            display_offset: 0,
             action_metadata,
             popup_content: None,
             popup_begin: Instant::now(),
             render_count: 0,
             theme: Theme {
-                text: Style::default().fg(Color::White),
-                border: Style::default().fg(Color::LightBlue),
                 title: Style::default().fg(Color::Blue),
-                highlight: Style::default().fg(Color::White).bold(),
+                border: Style::default().fg(Color::LightBlue),
+                text: Style::default().fg(Color::White),
+                marked: Style::default().fg(Color::Yellow),
+                highlight: Style::default().fg(Color::White),
                 downplay: Style::default().fg(Color::DarkGray).italic(),
                 tips: Style::default().fg(Color::DarkGray),
+                marked_selected: Style::default().fg(Color::LightCyan).bg(Color::DarkGray),
+                highlight_selected: Style::default().fg(Color::LightCyan).bg(Color::DarkGray),
+                text_selected: Style::default().fg(Color::LightCyan).bg(Color::DarkGray),
             },
         }
     }
@@ -97,7 +107,7 @@ impl RenderEngine {
         self.popup_content = None;
     }
 
-    fn render_head_widget(&self, frame: &mut Frame, head_area: Rect) {
+    fn render_head(&self, frame: &mut Frame, head_area: Rect) {
         // 前缀 + 光标 宽度，没有 Block 左右边框宽度
         let inner_width = head_area.width.saturating_sub(INPUT_PREFIX_WIDTH + 1);
 
@@ -124,7 +134,7 @@ impl RenderEngine {
         let block = Block::bordered()
             .title(Line::from(title).centered())
             .borders(Borders::TOP | Borders::BOTTOM)
-            .style(self.theme.border);
+            .style(self.theme.title);
         let inner_area = block.inner(head_area);
 
         frame.render_widget(block, head_area);
@@ -132,7 +142,7 @@ impl RenderEngine {
         frame.set_cursor_position(Position { x: cursor_x, y: 1 });
     }
 
-    fn render_tail_widget(&self, frame: &mut Frame, tail_area: Rect) {
+    fn render_tail(&self, frame: &mut Frame, tail_area: Rect) {
         if let Some(popup_content) = &self.popup_content {
             frame.render_widget(
                 Line::from(popup_content.clone()).style(self.theme.tips),
@@ -156,8 +166,106 @@ impl RenderEngine {
         );
     }
 
+    /// 每个 item 占据两行
+    ///
+    /// 为了保证 [`Self::render`] 方法始终只读，显示窗口设计为无状态的（否则就需要推着窗口走，需要修改状态），选中行尽量居中
+    fn render_body(&self, frame: &mut Frame, body_area: Rect) {
+        let Some(items) = &self.items_action else {
+            return;
+        };
+
+        let window_height = body_area.height / 2;
+        let half_height = window_height / 2;
+        let start_index = self.selected_index.saturating_sub(half_height.into());
+        let end_index = start_index
+            .saturating_add(window_height.into())
+            .min(items.len());
+
+        let tmp_selected_index = self.selected_index - start_index;
+        let row_layout = Layout::vertical((0..window_height).map(|_| Constraint::Length(2)));
+        let items_iter = items[start_index..end_index].iter();
+        for (tmp_index, (item_action, block)) in items_iter
+            .zip(body_area.layout_vec(&row_layout))
+            .enumerate()
+        {
+            let selected = tmp_index == tmp_selected_index;
+            self.render_item(selected, item_action, block, frame);
+        }
+    }
+
+    fn render_item(
+        &self,
+        selected: bool,
+        item_action: &(PluginItemDisplay, usize),
+        block: Rect,
+        frame: &mut Frame,
+    ) {
+        let lines = block.layout_vec(&Layout::vertical([
+            Constraint::Length(1),
+            Constraint::Length(1),
+        ]));
+        let (line1, line2) = (lines[0], lines[1]);
+
+        let top: Vec<Rect> = line1.layout_vec(&Layout::horizontal([
+            Constraint::Length(TYPE_WIDTH),
+            Constraint::Fill(1),
+            Constraint::Length(ACTION_WIDTH),
+        ]));
+        let (type_area, name_area, action_area) = (top[0], top[1], top[2]);
+
+        let bottom: Vec<Rect> = line2.layout_vec(&Layout::horizontal([
+            Constraint::Length(TYPE_WIDTH),
+            Constraint::Fill(1),
+        ]));
+        let desc_area = bottom[1];
+
+        let (item, _) = item_action;
+        let item_type: &str = &item.inner_type;
+        let item_name: &str = &item.name;
+        let item_desc: &str = &item.desc;
+        let action_name = self
+            .get_action(item_action)
+            .map(|action| {
+                let l = self.has_action_in_left(item_action);
+                let r = self.has_action_in_right(item_action);
+                let mut s = if l {
+                    String::from("< ")
+                } else {
+                    String::from("  ")
+                };
+                s.push_str(action);
+                if r {
+                    s.push_str(" >");
+                } else {
+                    s.push_str("  ");
+                }
+                s
+            })
+            .unwrap_or("".to_owned());
+
+        let mut style_type = self.theme.marked;
+        let mut style_name = self.theme.highlight;
+        let mut style_action = self.theme.text;
+        let style_desc = self.theme.downplay;
+        if selected {
+            style_type = self.theme.marked_selected;
+            style_name = self.theme.highlight_selected;
+            style_action = self.theme.text_selected;
+        }
+
+        frame.render_widget(Paragraph::new(item_type).style(style_type), type_area);
+        frame.render_widget(Paragraph::new(item_name).style(style_name), name_area);
+        frame.render_widget(
+            Paragraph::new(action_name)
+                .alignment(Alignment::Right)
+                .style(style_action),
+            action_area,
+        );
+        frame.render_widget(Paragraph::new(item_desc).style(style_desc), desc_area);
+    }
+
     pub fn render(&self, frame: &mut Frame) {
-        let [head_area, _body_area, divider_area, tail_area] = Layout::vertical([
+        let [head_area, body_area, divider_area, tail_area] = Layout::vertical([
             Constraint::Length(3),
             Constraint::Fill(1),
             Constraint::Length(1),
@@ -165,14 +273,16 @@ impl RenderEngine {
         ])
         .areas(frame.area());
 
-        self.render_head_widget(frame, head_area);
+        self.render_head(frame, head_area);
         frame.render_widget(
             Block::bordered()
                 .borders(Borders::TOP)
                 .style(self.theme.border),
             divider_area,
         );
-        self.render_tail_widget(frame, tail_area);
+        self.render_tail(frame, tail_area);
+
+        self.render_body(frame, body_area);
     }
 
     pub fn empty_value(&self) -> bool {
@@ -195,16 +305,18 @@ impl RenderEngine {
         self.chars.clear();
     }
 
+    pub fn empty_items(&self) -> bool {
+        self.items_action.is_none()
+    }
+
     pub fn clear_items(&mut self) {
         self.items_action = None;
         self.selected_index = 0;
-        self.display_offset = 0;
     }
 
     pub fn reset_items(&mut self, items: Vec<PluginItemDisplay>) {
         self.items_action = Some(items.into_iter().map(|i| (i, 0)).collect());
         self.selected_index = 0;
-        self.display_offset = 0;
     }
 
     pub fn total_items(&self) -> usize {
@@ -240,8 +352,10 @@ impl RenderEngine {
         }
     }
 
-    pub fn get_action(&self, index: usize) -> Option<&str> {
-        let item_action = self.get_item_action(index)?;
+    pub fn get_action<'a>(
+        &'a self,
+        item_action: &'a (PluginItemDisplay, usize),
+    ) -> Option<&'a str> {
         let (_, action_index) = item_action;
 
         self.get_action_list(item_action)?
@@ -249,22 +363,31 @@ impl RenderEngine {
             .map(|x| x.as_str())
     }
 
-    pub fn has_action_in_left(&self, index: usize) -> bool {
-        if let Some((_, action_index)) = self.get_item_action(index) {
-            *action_index > 0
+    pub fn has_action_in_left_i(&self, index: usize) -> bool {
+        if let Some(item_action) = self.get_item_action(index) {
+            self.has_action_in_left(item_action)
         } else {
             false
         }
     }
 
-    pub fn has_action_in_right(&self, index: usize) -> bool {
+    pub fn has_action_in_right_i(&self, index: usize) -> bool {
         if let Some(item_action) = self.get_item_action(index) {
-            if let Some(action_list) = self.get_action_list(item_action) {
-                let (_, action_index) = item_action;
-                action_index + 1 < action_list.len()
-            } else {
-                false
-            }
+            self.has_action_in_right(item_action)
+        } else {
+            false
+        }
+    }
+
+    pub fn has_action_in_left(&self, item_action: &(PluginItemDisplay, usize)) -> bool {
+        let (_, action_index) = item_action;
+        *action_index > 0
+    }
+
+    pub fn has_action_in_right(&self, item_action: &(PluginItemDisplay, usize)) -> bool {
+        if let Some(action_list) = self.get_action_list(item_action) {
+            let (_, action_index) = item_action;
+            action_index + 1 < action_list.len()
         } else {
             false
         }
@@ -272,23 +395,21 @@ impl RenderEngine {
 
     pub fn action_move_left(&mut self) {
         let index = self.selected_index;
-        if self.has_action_in_left(index) {
-            if let Some(items_action) = &mut self.items_action {
-                if let Some((_, action_index)) = items_action.get_mut(index) {
-                    *action_index -= 1;
-                }
-            }
+        if self.has_action_in_left_i(index)
+            && let Some(items_action) = &mut self.items_action
+            && let Some((_, action_index)) = items_action.get_mut(index)
+        {
+            *action_index -= 1;
         }
     }
 
     pub fn action_move_right(&mut self) {
         let index = self.selected_index;
-        if self.has_action_in_right(index) {
-            if let Some(items_action) = &mut self.items_action {
-                if let Some((_, action_index)) = items_action.get_mut(index) {
-                    *action_index += 1;
-                }
-            }
+        if self.has_action_in_right_i(index)
+            && let Some(items_action) = &mut self.items_action
+            && let Some((_, action_index)) = items_action.get_mut(index)
+        {
+            *action_index += 1;
         }
     }
 

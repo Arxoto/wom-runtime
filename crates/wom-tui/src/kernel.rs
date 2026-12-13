@@ -88,7 +88,7 @@ impl TuiKernel {
 
     pub fn search(&self, k_input: &str) -> SearchResultMerged<PluginItemId> {
         let binding = [&self.launcher_plugin as &dyn Plugin];
-        let iter = binding.iter().map(|p| *p);
+        let iter = binding.iter().copied();
 
         // let iter = self.plugin_list.iter().map(|p| p.as_ref());
 

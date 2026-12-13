@@ -105,7 +105,10 @@ impl App {
 
             // 检索内容
             if self.render_engine.empty_value() {
-                self.render_engine.clear_items();
+                self.searched = None;
+                if !self.render_engine.empty_items() {
+                    self.render_engine.clear_items();
+                }
             } else {
                 let input_content = self.render_engine.value();
                 let (input_k, _) = parse_search_input(&input_content);
@@ -136,30 +139,28 @@ impl App {
         if event::poll(Duration::from_millis(50))?
             && let Some(key) = event::read()?.as_key_press_event()
         {
-            match key {
-                KeyEvent {
-                    modifiers: KeyModifiers::CONTROL,
-                    code: KeyCode::Char('c'),
-                    ..
-                } => {
-                    if !self.render_engine.empty_value() {
-                        self.render_engine.delete();
-                        self.render_engine.set_popup_content(
-                            "Ctrl+C clear input, or double click (2s) to exit".to_owned(),
-                        );
-                        self.press_ctrl_c();
-                        return Ok(false);
-                    }
-
-                    let exit = self.press_ctrl_c();
-                    if !exit {
-                        self.render_engine.set_popup_content(
-                            "Ctrl+C clear input, or double click (2s) to exit".to_owned(),
-                        );
-                    }
-                    return Ok(exit);
+            if let KeyEvent {
+                modifiers: KeyModifiers::CONTROL,
+                code: KeyCode::Char('c'),
+                ..
+            } = key
+            {
+                if !self.render_engine.empty_value() {
+                    self.render_engine.delete();
+                    self.render_engine.set_popup_content(
+                        "Ctrl+C clear input, or double click (2s) to exit".to_owned(),
+                    );
+                    self.press_ctrl_c();
+                    return Ok(false);
                 }
-                _ => {}
+
+                let exit = self.press_ctrl_c();
+                if !exit {
+                    self.render_engine.set_popup_content(
+                        "Ctrl+C clear input, or double click (2s) to exit".to_owned(),
+                    );
+                }
+                return Ok(exit);
             }
 
             self.reset_input_flag();
@@ -183,7 +184,7 @@ impl App {
                 _ => {}
             }
         }
-        return Ok(false);
+        Ok(false)
     }
 }
 
