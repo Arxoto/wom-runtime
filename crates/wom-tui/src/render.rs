@@ -50,8 +50,7 @@ pub struct RenderEngine {
 
     popup_content: Option<String>,
     popup_begin: Instant,
-    render_count: usize,
-
+    // render_count: usize,
     theme: Theme,
 }
 
@@ -64,7 +63,7 @@ impl RenderEngine {
             action_metadata,
             popup_content: None,
             popup_begin: Instant::now(),
-            render_count: 0,
+            // render_count: 0,
             theme: Theme {
                 title: Style::default().fg(Color::Blue),
                 border: Style::default().fg(Color::LightBlue),
@@ -73,24 +72,29 @@ impl RenderEngine {
                 highlight: Style::default().fg(Color::White),
                 downplay: Style::default().fg(Color::DarkGray).italic(),
                 tips: Style::default().fg(Color::DarkGray),
-                marked_selected: Style::default().fg(Color::LightCyan).bg(Color::DarkGray),
-                highlight_selected: Style::default().fg(Color::LightCyan).bg(Color::DarkGray),
-                text_selected: Style::default().fg(Color::LightCyan).bg(Color::DarkGray),
+                marked_selected: Style::default().fg(Color::LightYellow).bg(Color::DarkGray),
+                highlight_selected: Style::default().fg(Color::LightYellow).bg(Color::DarkGray),
+                text_selected: Style::default().fg(Color::LightYellow).bg(Color::DarkGray),
             },
         }
     }
 
-    // fn get_render_title(&self) -> &str {
-    //     " wom input "
-    // }
-
     fn get_render_title(&self) -> String {
-        format!(" wom render count {} ", self.render_count)
+        if let Some(ll) = &self.items_action {
+            if ll.is_empty() {
+                return " N/A ".to_owned();
+            } else {
+                return format!(" {}/{} ", self.selected_index + 1, ll.len());
+            }
+        }
+        " wom input ".to_owned()
+
+        // format!(" wom render count {} ", self.render_count)
     }
 
     #[inline]
     pub fn add_render_count(&mut self) {
-        self.render_count = self.render_count.wrapping_add(1)
+        // self.render_count = self.render_count.wrapping_add(1)
     }
 
     pub fn set_popup_content(&mut self, s: String) {
@@ -176,10 +180,12 @@ impl RenderEngine {
 
         let window_height = body_area.height / 2;
         let half_height = window_height / 2;
-        let start_index = self.selected_index.saturating_sub(half_height.into());
-        let end_index = start_index
-            .saturating_add(window_height.into())
-            .min(items.len());
+        let mut start_index = self.selected_index.saturating_sub(half_height.into());
+        let mut end_index = start_index.saturating_add(window_height.into());
+        if end_index >= items.len() {
+            end_index = items.len();
+            start_index = end_index.saturating_sub(window_height.into());
+        }
 
         let tmp_selected_index = self.selected_index - start_index;
         let row_layout = Layout::vertical((0..window_height).map(|_| Constraint::Length(2)));
@@ -325,12 +331,16 @@ impl RenderEngine {
 
     pub fn select_next(&mut self) {
         let selected_index = self.selected_index.saturating_add(1);
-        let selected_index = self.total_items().min(selected_index);
+        let selected_index = self.total_items().saturating_sub(1).min(selected_index);
         self.selected_index = selected_index;
     }
 
     pub fn select_prev(&mut self) {
         self.selected_index = self.selected_index.saturating_sub(1)
+    }
+
+    pub fn get_select_index(&self) -> usize {
+        self.selected_index
     }
 
     fn get_item_action(&self, index: usize) -> Option<&(PluginItemDisplay, usize)> {
@@ -350,6 +360,11 @@ impl RenderEngine {
             }
             PluginItemActions::Owned(actions) => Some(actions),
         }
+    }
+
+    pub fn get_action_i(&self, index: usize) -> Option<&str> {
+        let item_action = self.get_item_action(index)?;
+        self.get_action(item_action)
     }
 
     pub fn get_action<'a>(

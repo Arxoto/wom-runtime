@@ -181,6 +181,40 @@ impl App {
                 KeyCode::Down => self.render_engine.select_next(),
                 KeyCode::Left => self.render_engine.action_move_left(),
                 KeyCode::Right => self.render_engine.action_move_right(),
+                KeyCode::Enter => {
+                    let index = self.render_engine.get_select_index();
+                    let action = self.render_engine.get_action_i(index).unwrap_or("");
+
+                    let item_id = match &self.searched {
+                        Some((_, search_res)) => {
+                            let Some(item_id) = search_res.list.get(index) else {
+                                self.render_engine
+                                    .set_popup_content("item_id not found".to_owned());
+                                return Ok(false);
+                            };
+                            item_id
+                        }
+                        None => {
+                            self.render_engine
+                                .set_popup_content("there's not searched".to_owned());
+                            return Ok(false);
+                        }
+                    };
+
+                    // if let Some(item) = self.tui_kernel.get_item(*item_id) {
+                    //     let msg =
+                    //         format!("run {}: {} {}", index, item.get_name(), action).to_string();
+                    //     self.render_engine.set_popup_content(msg);
+                    // } else {
+                    //     self.render_engine
+                    //         .set_popup_content("item not found".to_owned());
+                    // }
+
+                    let s = self.tui_kernel.execute(*item_id, action);
+                    if !s.is_empty() {
+                        self.render_engine.set_popup_content(s);
+                    }
+                }
                 _ => {}
             }
         }
