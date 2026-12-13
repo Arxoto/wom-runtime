@@ -127,7 +127,12 @@ impl TuiKernel {
         self.launcher_plugin.items.get(inner_index)
     }
 
-    pub fn execute(&mut self, id: PluginItemId, action: &str) -> Result<()> {
+    pub fn execute(
+        &mut self,
+        id: PluginItemId,
+        action: &str,
+        params: &[impl AsRef<str>],
+    ) -> Result<()> {
         let item = self.get_item(id).ok_or(TuiError::ItemNotFound)?;
         let wrapper = match item {
             LauncherItem::Sys { action, .. } => {
@@ -147,9 +152,21 @@ impl TuiKernel {
         let action = ItemAction::from_str(action)?;
 
         match (action, wrapper) {
-            (ItemAction::Open, Wrapper::Str(s)) => open_that(s)?,
+            (ItemAction::Open, Wrapper::Str(s)) => {
+                let s = self
+                    .launcher_plugin
+                    .launcher_runtime
+                    .replace_params(s.to_string(), params);
+                open_that(s)?
+            }
             (ItemAction::Reveal, Wrapper::Str(s)) => reveal_item(s)?,
-            (ItemAction::Copy, Wrapper::Str(s)) => self.clipboard.write_text(s)?,
+            (ItemAction::Copy, Wrapper::Str(s)) => {
+                let s = self
+                    .launcher_plugin
+                    .launcher_runtime
+                    .replace_params(s.to_string(), params);
+                self.clipboard.write_text(&s)?
+            }
             (ItemAction::Open, Wrapper::Path(path)) => open_that(path)?,
             (ItemAction::Reveal, Wrapper::Path(path)) => reveal_item(path)?,
             (ItemAction::Copy, Wrapper::Path(path)) => {

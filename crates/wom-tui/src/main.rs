@@ -210,7 +210,9 @@ impl App {
                     //         .set_popup_content("item not found".to_owned());
                     // }
 
-                    let res = self.tui_kernel.execute(*item_id, action);
+                    let input_content = self.render_engine.value();
+                    let (_, params) = parse_search_input(&input_content);
+                    let res = self.tui_kernel.execute(*item_id, action, &params);
                     if let Err(e) = res {
                         self.render_engine.set_popup_content(e.to_string());
                     };
