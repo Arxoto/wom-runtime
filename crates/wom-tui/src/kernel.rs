@@ -2,6 +2,7 @@ use std::{collections::HashMap, path::PathBuf, str::FromStr};
 
 use color_eyre::eyre::Result;
 use serde::{Deserialize, Serialize};
+use thiserror::Error;
 use wom_core::{
     launcher::{LauncherItem, LauncherRuntime},
     plugin_framework::{Plugin, PluginItemDisplay, PluginItemId, search_sorted},
@@ -126,72 +127,49 @@ impl TuiKernel {
         self.launcher_plugin.items.get(inner_index)
     }
 
-    pub fn execute(&mut self, id: PluginItemId, action: &str) -> String {
-        let Some(item) = self.get_item(id) else {
-            return "the item not found".to_owned();
-        };
+    pub fn execute(&mut self, id: PluginItemId, action: &str) -> Result<()> {
+        let item = self.get_item(id).ok_or(TuiError::ItemNotFound)?;
         let wrapper = match item {
             LauncherItem::Sys { action, .. } => {
-                let action = SysAction::from_str(action);
-                match action {
-                    Ok(action) => {
-                        let (send_suc, rx) =
-                            self.launcher_plugin.sys_thread.send_with_channel(action);
-                        if !send_suc {
-                            return "sys_thread send failed".to_owned();
-                        } else {
-                            let recv = rx.recv();
-                            match recv {
-                                Ok(Ok(())) => return "".to_string(),
-                                Ok(Err(e)) => return e.to_string(),
-                                Err(e) => return e.to_string(),
-                            }
-                        }
-                    }
-                    Err(e) => return e.to_string(),
+                let action = SysAction::from_str(action)?;
+                let (send_suc, rx) = self.launcher_plugin.sys_thread.send_with_channel(action);
+                if !send_suc {
+                    return Err(TuiError::SysThreadSendFailed.into());
                 }
+                rx.recv()??;
+                return Ok(());
             }
             LauncherItem::Web { url, .. } => Wrapper::Str(url),
             LauncherItem::Scan { path, .. } => Wrapper::Path(path),
             LauncherItem::Snip { snippets, .. } => Wrapper::Str(snippets),
         };
 
-        let action = ItemAction::from_str(action);
-        let action = match action {
-            Ok(action) => action,
-            Err(e) => {
-                return e.to_string();
-            }
-        };
+        let action = ItemAction::from_str(action)?;
 
         match (action, wrapper) {
-            (ItemAction::Open, Wrapper::Str(s)) => open_that(s)
-                .map(|_| "".to_owned())
-                .unwrap_or_else(|e| e.to_string()),
-            (ItemAction::Reveal, Wrapper::Str(s)) => reveal_item(s)
-                .map(|_| "".to_owned())
-                .unwrap_or_else(|e| e.to_string()),
-            (ItemAction::Copy, Wrapper::Str(s)) => self
-                .clipboard
-                .write_text(s)
-                .map(|_| "".to_owned())
-                .unwrap_or_else(|e| e.to_string()),
-            (ItemAction::Open, Wrapper::Path(path)) => open_that(path)
-                .map(|_| "".to_owned())
-                .unwrap_or_else(|e| e.to_string()),
-            (ItemAction::Reveal, Wrapper::Path(path)) => reveal_item(path)
-                .map(|_| "".to_owned())
-                .unwrap_or_else(|e| e.to_string()),
-            (ItemAction::Copy, Wrapper::Path(path)) => self
-                .clipboard
-                .write_text(&path.to_string_lossy())
-                .map(|_| "".to_owned())
-                .unwrap_or_else(|e| e.to_string()),
+            (ItemAction::Open, Wrapper::Str(s)) => open_that(s)?,
+            (ItemAction::Reveal, Wrapper::Str(s)) => reveal_item(s)?,
+            (ItemAction::Copy, Wrapper::Str(s)) => self.clipboard.write_text(s)?,
+            (ItemAction::Open, Wrapper::Path(path)) => open_that(path)?,
+            (ItemAction::Reveal, Wrapper::Path(path)) => reveal_item(path)?,
+            (ItemAction::Copy, Wrapper::Path(path)) => {
+                self.clipboard.write_text(&path.to_string_lossy())?
+            }
         }
+
+        Ok(())
     }
 }
 
 enum Wrapper<'a> {
     Str(&'a String),
     Path(&'a PathBuf),
+}
+
+#[derive(Debug, Error)]
+pub enum TuiError {
+    #[error("item not found")]
+    ItemNotFound,
+    #[error("sys_thread send failed")]
+    SysThreadSendFailed,
 }

@@ -210,10 +210,10 @@ impl App {
                     //         .set_popup_content("item not found".to_owned());
                     // }
 
-                    let s = self.tui_kernel.execute(*item_id, action);
-                    if !s.is_empty() {
-                        self.render_engine.set_popup_content(s);
-                    }
+                    let res = self.tui_kernel.execute(*item_id, action);
+                    if let Err(e) = res {
+                        self.render_engine.set_popup_content(e.to_string());
+                    };
                 }
                 _ => {}
             }
