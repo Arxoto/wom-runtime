@@ -1,19 +1,29 @@
 use std::time::{Duration, Instant};
 
 use crate::{
-    engine::{TuiKernel, load_config}, render::{DEFAULT_POPUP_INTERVAL, Dirty, RenderEngine},
+    kernel::{TuiKernel, load_config},
+    render::{DEFAULT_POPUP_INTERVAL, Dirty, RenderEngine},
 };
 use color_eyre::{Result, eyre::Ok};
 use crossterm::event::{self, KeyCode, KeyEvent, KeyModifiers};
+use wom_core::{
+    plugin_framework::{PluginItemDisplay, PluginItemId},
+    runner_helper::parse_search_input,
+    search::SearchResultMerged,
+};
 
-mod engine;
+mod kernel;
 mod render;
 
 /// 检测窗口时长与弹窗显示时长一致
 const DOUBLE_CTRL_C_WINDOW: Duration = DEFAULT_POPUP_INTERVAL;
+const INPUT_CHANGE_THROTTLE_WINDOW: Duration = Duration::from_millis(200);
+// const CACHED_DISPLAY_COUNT: usize = 50;
 
 struct App {
     last_ctrl_c: Instant,
+    last_input_time: Instant,
+    searched: Option<(String, SearchResultMerged<PluginItemId>)>,
 
     render_engine: Dirty<RenderEngine>,
     tui_kernel: TuiKernel,
@@ -21,9 +31,12 @@ struct App {
 
 impl App {
     fn new(tui_kernel: TuiKernel) -> Self {
+        let action_metadata = tui_kernel.gen_action_metadata();
         Self {
             last_ctrl_c: Instant::now(),
-            render_engine: Dirty::new(RenderEngine::new()),
+            last_input_time: Instant::now(),
+            searched: None,
+            render_engine: Dirty::new(RenderEngine::new(action_metadata)),
             tui_kernel,
         }
     }
@@ -35,18 +48,82 @@ impl App {
         now.duration_since(last) <= DOUBLE_CTRL_C_WINDOW
     }
 
+    fn reset_input_flag(&mut self) {
+        self.last_input_time = Instant::now();
+    }
+
+    fn should_search(&self, input_k: &str) -> bool {
+        if let Some((last_input_key, _)) = &self.searched
+            && last_input_key == input_k
+        {
+            return false;
+        }
+
+        Instant::now().duration_since(self.last_input_time) > INPUT_CHANGE_THROTTLE_WINDOW
+    }
+
+    fn new_search(&mut self, input_k: &str) {
+        let searched = self.tui_kernel.search(input_k);
+        self.searched = Some((input_k.to_owned(), searched));
+    }
+
+    /// 目前先全量转换并给到渲染引擎存储，后续实现按需加载
+    fn gen_items_display(&self) -> Vec<PluginItemDisplay> {
+        let Some((_, item_id_list)) = &self.searched else {
+            return Vec::new();
+        };
+        let item_id_list = &item_id_list.list;
+
+        let total = item_id_list.len();
+        let l = 0;
+        let r = total;
+        // let l = self.cached_display_offset;
+        // if l >= total {
+        //     return;
+        // }
+        // let r = l + CACHED_DISPLAY_COUNT;
+        // let r = r.min(total);
+        let Some(ids) = item_id_list.get(l..r) else {
+            return Vec::new();
+        };
+
+        ids.iter()
+            .filter_map(|id| self.tui_kernel.get_display_list(*id))
+            .collect()
+    }
+
     fn run(mut self, terminal: &mut ratatui::DefaultTerminal) -> Result<()> {
         loop {
-            if self.render_engine.schedule_should_run() {
-                self.render_engine.schedule_run();
+            // 定时任务，自动更新显示内容
+            if self
+                .render_engine
+                .use_mut_inner_no_dirty()
+                .try_schedule_run()
+            {
+                self.render_engine.mark_dirty();
             }
 
+            // 检索内容
+            if self.render_engine.empty_value() {
+                self.render_engine.clear_items();
+            } else {
+                let input_content = self.render_engine.value();
+                let (input_k, _) = parse_search_input(&input_content);
+                if self.should_search(input_k) {
+                    self.new_search(input_k);
+                    let items = self.gen_items_display();
+                    self.render_engine.reset_items(items);
+                }
+            }
+
+            // 脏渲染
             if self.render_engine.is_dirty() {
                 self.render_engine.add_render_count();
                 terminal.draw(|frame| self.render_engine.render(frame))?;
                 self.render_engine.clear_dirty();
             }
 
+            // 响应事件
             let exit = self.handle_event()?;
             if exit {
                 return Ok(());
@@ -67,19 +144,25 @@ impl App {
                 } => {
                     if !self.render_engine.empty_value() {
                         self.render_engine.delete();
-                        self.render_engine.set_popup_content("Ctrl+C clear input, or double click (2s) to exit".to_owned());
+                        self.render_engine.set_popup_content(
+                            "Ctrl+C clear input, or double click (2s) to exit".to_owned(),
+                        );
                         self.press_ctrl_c();
                         return Ok(false);
                     }
 
                     let exit = self.press_ctrl_c();
                     if !exit {
-                        self.render_engine.set_popup_content("Ctrl+C clear input, or double click (2s) to exit".to_owned());
+                        self.render_engine.set_popup_content(
+                            "Ctrl+C clear input, or double click (2s) to exit".to_owned(),
+                        );
                     }
                     return Ok(exit);
                 }
                 _ => {}
             }
+
+            self.reset_input_flag();
             match key.code {
                 KeyCode::Char(c) => self.render_engine.insert_char(c),
                 KeyCode::Backspace => {
@@ -93,6 +176,10 @@ impl App {
                     }
                 }
                 KeyCode::Esc => return Ok(true),
+                KeyCode::Up => self.render_engine.select_prev(),
+                KeyCode::Down => self.render_engine.select_next(),
+                KeyCode::Left => self.render_engine.action_move_left(),
+                KeyCode::Right => self.render_engine.action_move_right(),
                 _ => {}
             }
         }

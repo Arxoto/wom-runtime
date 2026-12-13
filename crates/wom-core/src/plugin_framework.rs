@@ -25,15 +25,16 @@ impl<'a> HasKeywords for PluginItemSearch<'a> {
 /// 检索并排序
 ///
 /// 由于实际数据在插件内部，因此排序必须在每次检索后进行，无法在插件初始化的时候完成
-pub fn search_sorted(
+pub fn search_sorted<'a>(
     k_input: &str,
-    iter: impl Iterator<Item = Box<dyn Plugin>>,
+    iter: impl Iterator<Item = &'a dyn Plugin>,
 ) -> SearchResult<PluginItemId> {
     let mut res = SearchResult::new();
 
     for plugin_imp in iter {
         let plugin_id = plugin_imp.get_plugin_id();
-        let iter = PluginIter::new(plugin_imp.as_ref());
+        let iter = PluginIter::new(plugin_imp);
+        // // `Box<dyn Trait>` -> `&dyn Trait`, or use `boxed.as_ref()`
         // let iter = PluginIter::new(&*plugin_imp);
         let search_result = search::search_items(iter, k_input);
         let search_result = search_result.map(move |(index, item)| {

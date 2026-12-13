@@ -1,4 +1,5 @@
 use std::{
+    collections::HashMap,
     ops::{Deref, DerefMut},
     time::{Duration, Instant},
 };
@@ -11,6 +12,7 @@ use ratatui::{
     widgets::{Block, Borders},
 };
 use unicode_width::UnicodeWidthChar;
+use wom_core::plugin_framework::{PluginItemActions, PluginItemDisplay};
 
 pub const DEFAULT_POPUP_INTERVAL: Duration = Duration::from_secs(2);
 const INPUT_PREFIX: &str = "> ";
@@ -33,6 +35,12 @@ pub struct RenderEngine {
     /// 输入缓冲，按字符存储，避免 String 的字节索引在插入时产生 UTF-8 边界问题。
     chars: Vec<char>,
 
+    /// 显示 items 和对应的 action_index
+    items_action: Option<Vec<(PluginItemDisplay, usize)>>,
+    selected_index: usize,
+    display_offset: usize,
+    action_metadata: HashMap<usize, HashMap<String, Vec<String>>>,
+
     popup_content: Option<String>,
     popup_begin: Instant,
     render_count: usize,
@@ -41,9 +49,13 @@ pub struct RenderEngine {
 }
 
 impl RenderEngine {
-    pub fn new() -> Self {
+    pub fn new(action_metadata: HashMap<usize, HashMap<String, Vec<String>>>) -> Self {
         Self {
             chars: Vec::new(),
+            items_action: None,
+            selected_index: 0,
+            display_offset: 0,
+            action_metadata,
             popup_content: None,
             popup_begin: Instant::now(),
             render_count: 0,
@@ -183,14 +195,115 @@ impl RenderEngine {
         self.chars.clear();
     }
 
-    pub fn schedule_should_run(&self) -> bool {
-        self.popup_is_expired()
+    pub fn clear_items(&mut self) {
+        self.items_action = None;
+        self.selected_index = 0;
+        self.display_offset = 0;
     }
 
-    pub fn schedule_run(&mut self) {
+    pub fn reset_items(&mut self, items: Vec<PluginItemDisplay>) {
+        self.items_action = Some(items.into_iter().map(|i| (i, 0)).collect());
+        self.selected_index = 0;
+        self.display_offset = 0;
+    }
+
+    pub fn total_items(&self) -> usize {
+        self.items_action.as_ref().map(|v| v.len()).unwrap_or(0)
+    }
+
+    pub fn select_next(&mut self) {
+        let selected_index = self.selected_index.saturating_add(1);
+        let selected_index = self.total_items().min(selected_index);
+        self.selected_index = selected_index;
+    }
+
+    pub fn select_prev(&mut self) {
+        self.selected_index = self.selected_index.saturating_sub(1)
+    }
+
+    fn get_item_action(&self, index: usize) -> Option<&(PluginItemDisplay, usize)> {
+        self.items_action.as_ref()?.get(index)
+    }
+
+    fn get_action_list<'a>(
+        &'a self,
+        item_action: &'a (PluginItemDisplay, usize),
+    ) -> Option<&'a Vec<String>> {
+        let item = &item_action.0;
+        match &item.actions {
+            PluginItemActions::MetaData => {
+                let item_type = &item.inner_type;
+                let plugin_id = 0; // todo
+                self.action_metadata.get(&plugin_id)?.get(item_type)
+            }
+            PluginItemActions::Owned(actions) => Some(actions),
+        }
+    }
+
+    pub fn get_action(&self, index: usize) -> Option<&str> {
+        let item_action = self.get_item_action(index)?;
+        let (_, action_index) = item_action;
+
+        self.get_action_list(item_action)?
+            .get(*action_index)
+            .map(|x| x.as_str())
+    }
+
+    pub fn has_action_in_left(&self, index: usize) -> bool {
+        if let Some((_, action_index)) = self.get_item_action(index) {
+            *action_index > 0
+        } else {
+            false
+        }
+    }
+
+    pub fn has_action_in_right(&self, index: usize) -> bool {
+        if let Some(item_action) = self.get_item_action(index) {
+            if let Some(action_list) = self.get_action_list(item_action) {
+                let (_, action_index) = item_action;
+                action_index + 1 < action_list.len()
+            } else {
+                false
+            }
+        } else {
+            false
+        }
+    }
+
+    pub fn action_move_left(&mut self) {
+        let index = self.selected_index;
+        if self.has_action_in_left(index) {
+            if let Some(items_action) = &mut self.items_action {
+                if let Some((_, action_index)) = items_action.get_mut(index) {
+                    *action_index -= 1;
+                }
+            }
+        }
+    }
+
+    pub fn action_move_right(&mut self) {
+        let index = self.selected_index;
+        if self.has_action_in_right(index) {
+            if let Some(items_action) = &mut self.items_action {
+                if let Some((_, action_index)) = items_action.get_mut(index) {
+                    *action_index += 1;
+                }
+            }
+        }
+    }
+
+    /// return is_dirty
+    ///
+    /// 当定时任务很多时，可以用小顶堆、时间轮去优化
+    pub fn try_schedule_run(&mut self) -> bool {
+        let mut dirty = false;
+
         if self.popup_is_expired() {
             self.popup_clear();
+            dirty = true;
         }
+
+        dirty
     }
 }
 
