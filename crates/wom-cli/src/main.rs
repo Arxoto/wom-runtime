@@ -11,8 +11,9 @@ use thiserror::Error;
 use wom_core::{
     launcher::{LauncherItem, LauncherItemType, LauncherRuntime},
     runner_helper::{
-        self, create_recommend_launcher_manifest_file, load_config_with_default,
-        parse_launcher_manifest, wom_config_json_path, wom_launcher_manifest_path,
+        self, create_recommend_launcher_manifest_file, get_global_hotkey_ahk,
+        load_config_with_default, parse_launcher_manifest, wom_config_json_path,
+        wom_launcher_manifest_path,
     },
     search,
     sys_action::{SysAction, SysActionHandler},
@@ -269,7 +270,7 @@ input `<command> [param]` to execute command;
             "ahk" => {
                 println!(
                     "\n===========================\n\n{}\n\n===========================\n",
-                    include_str!("../global_hotkey.ahk")
+                    get_global_hotkey_ahk("wom-cli")
                 )
             }
             "launcher-help" => self.print_example(),

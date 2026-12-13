@@ -4,11 +4,11 @@ use crate::{
     kernel::{TuiKernel, load_config},
     render::{DEFAULT_POPUP_INTERVAL, Dirty, RenderEngine},
 };
-use color_eyre::{Result, eyre::Ok};
+use color_eyre::Result;
 use crossterm::event::{self, KeyCode, KeyEvent, KeyModifiers};
 use wom_core::{
     plugin_framework::{PluginItemDisplay, PluginItemId},
-    runner_helper::parse_search_input,
+    runner_helper::{get_global_hotkey_ahk, parse_search_input},
     search::SearchResultMerged,
 };
 
@@ -225,6 +225,19 @@ impl App {
 }
 
 fn main() -> Result<()> {
+    let mut args = std::env::args().skip(1);
+    if let Some(arg) = args.next() {
+        if arg != "print_ahk" {
+            eprintln!(
+                "use single arg 'print_ahk' to print the `global_hotkey.ahk`, or non-arg to run TUI"
+            );
+            std::process::exit(1);
+        } else {
+            println!("{}", get_global_hotkey_ahk("wom-tui"));
+        }
+        return Ok(());
+    }
+
     color_eyre::install()?;
 
     let (launcher_runtime, path) = load_config()?;

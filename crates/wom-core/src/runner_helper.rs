@@ -93,6 +93,13 @@ where
     Ok(())
 }
 
+const GLOBAL_HOTKEY_AHK_SCRIPT: &str = include_str!("../global_hotkey.ahk");
+const GLOBAL_HOTKEY_AHK_TARGET_NAME: &str = "wom";
+
+pub fn get_global_hotkey_ahk(replace_target_nam: &str) -> String {
+    GLOBAL_HOTKEY_AHK_SCRIPT.replacen(GLOBAL_HOTKEY_AHK_TARGET_NAME, replace_target_nam, 1)
+}
+
 pub fn recommend_launcher_manifest() -> &'static str {
     include_str!("../recommend-launcher-manifest.txt")
 }
@@ -193,5 +200,14 @@ mod tests {
         let (k, p) = parse_search_input("a b");
         assert_eq!(k, "a");
         assert_eq!(p, vec!["b"]);
+    }
+
+    #[test]
+    fn test_global_hotkey_ahk() {
+        let finded: Vec<_> = GLOBAL_HOTKEY_AHK_SCRIPT
+            .match_indices(GLOBAL_HOTKEY_AHK_TARGET_NAME)
+            .collect();
+        // 必须存在切只存在一次，这样允许替换
+        assert_eq!(finded.len(), 1);
     }
 }

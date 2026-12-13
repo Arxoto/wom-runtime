@@ -1,12 +1,12 @@
 #Requires AutoHotkey v2.0
 #SingleInstance Force
 
-; Alt+Space - 聚焦 wom-cli.exe 的窗口：
+; Alt+Space - 聚焦 Wom 的窗口：
 ;   1. 目标进程自身的可见窗口
 ;   2. 附加到目标进程的控制台取 GetConsoleWindow ，再用 GetAncestor(GA_ROOTOWNER)
 ;      沿 owner 链解析终端根窗口（WT 下为 CASCADIA 主窗口，conhost 下即其本身）
 
-TARGET_PROCESS       := "wom-cli.exe"
+TARGET_PROCESS       := "wom.exe"
 GA_ROOTOWNER         := 3   ; GetAncestor 标志：沿父/owner 链直达根窗口
 PSEUDO_CONSOLE_CLASS := "PseudoConsoleWindow"
 
