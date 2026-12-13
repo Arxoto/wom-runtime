@@ -9,7 +9,6 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 anyhow.workspace = true
-dirs.workspace = true
 ctrlc.workspace = true
 wom-core.workspace = true
 wom-runner-clipboard.workspace = true

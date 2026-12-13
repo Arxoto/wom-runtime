@@ -3334,7 +3334,6 @@ version = "0.1.2"
 dependencies = [
  "anyhow",
  "ctrlc",
- "dirs",
  "serde",
  "serde_json",
  "strum",
@@ -3391,6 +3390,8 @@ dependencies = [
  "color-eyre",
  "crossterm",
  "ratatui",
+ "serde",
+ "serde_json",
  "unicode-width",
  "wom-core",
  "wom-runner-clipboard",

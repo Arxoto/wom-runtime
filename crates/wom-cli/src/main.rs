@@ -392,8 +392,6 @@ input `<command> [param]` to execute command;
 
 #[derive(Debug, Error)]
 enum CliError {
-    #[error("home dir not found")]
-    HomeNotFound,
     #[error("unknown system action: {0}")]
     UnknownSystemAction(String),
     #[error(transparent)]
