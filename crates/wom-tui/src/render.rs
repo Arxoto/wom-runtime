@@ -136,9 +136,9 @@ impl RenderEngine {
 
         let title = self.get_render_title();
         let block = Block::bordered()
-            .title(Line::from(title).centered())
+            .title(Line::from(title).style(self.theme.title).centered())
             .borders(Borders::TOP | Borders::BOTTOM)
-            .style(self.theme.title);
+            .style(self.theme.border);
         let inner_area = block.inner(head_area);
 
         frame.render_widget(block, head_area);
