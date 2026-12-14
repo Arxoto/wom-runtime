@@ -59,6 +59,8 @@ pub enum PluginItemActions {
     MetaData,
     /// 自身独有的 action 列表
     Owned(Vec<String>),
+    // todo 这里增加一个类型“实时渲染”，在 Plugin::gen_display 返回的时候，对于需要实时刷新的 action ，返回这个类型，实际渲染的时候实时获取（但是如何识别脏标记？不能每帧都新访问吧）
+    // 或者另一个方案：触发 action 进入拓展页，拓展页里再获取（无法直接看到状态，需要多跳一层）
 }
 
 /// 实际显示的内容需要与插件本身的生命周期解耦合，因此不能引用任何东西
