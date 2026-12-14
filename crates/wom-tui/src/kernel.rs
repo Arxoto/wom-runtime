@@ -135,7 +135,7 @@ impl TuiKernel {
     ) -> Result<()> {
         let item = self.get_item(id).ok_or(TuiError::ItemNotFound)?;
         let wrapper = match item {
-            LauncherItem::Sys { action, .. } => {
+            LauncherItem::Sys { .. } => {
                 let action = SysAction::from_str(action)?;
                 let (send_suc, rx) = self.launcher_plugin.sys_thread.send_with_channel(action);
                 if !send_suc {
