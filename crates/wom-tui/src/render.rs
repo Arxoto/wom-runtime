@@ -26,8 +26,8 @@ fn char_width(c: char) -> u16 {
 }
 
 pub struct Theme {
-    pub title: Style,
     pub border: Style,
+    pub border_unfocused: Style,
     pub text: Style,
     pub marked: Style,
     pub highlight: Style,
@@ -39,9 +39,21 @@ pub struct Theme {
     pub text_selected: Style,
 }
 
+impl Theme {
+    fn get_border_style(&self, focused: bool) -> Style {
+        if focused {
+            self.border
+        } else {
+            self.border_unfocused
+        }
+    }
+}
+
 pub struct RenderEngine {
     /// 输入缓冲，按字符存储，避免 String 的字节索引在插入时产生 UTF-8 边界问题。
     chars: Vec<char>,
+    /// 窗口是否聚焦
+    focused: bool,
 
     /// 显示 items 和对应的 action_index
     items_action: Option<Vec<(PluginItemDisplay, usize)>>,
@@ -58,6 +70,7 @@ impl RenderEngine {
     pub fn new(action_metadata: HashMap<usize, HashMap<String, Vec<String>>>) -> Self {
         Self {
             chars: Vec::new(),
+            focused: true,
             items_action: None,
             selected_index: 0,
             action_metadata,
@@ -65,8 +78,8 @@ impl RenderEngine {
             popup_begin: Instant::now(),
             // render_count: 0,
             theme: Theme {
-                title: Style::default().fg(Color::Blue),
                 border: Style::default().fg(Color::LightBlue),
+                border_unfocused: Style::default().fg(Color::Blue),
                 text: Style::default().fg(Color::White),
                 marked: Style::default().fg(Color::Yellow),
                 highlight: Style::default().fg(Color::White),
@@ -136,9 +149,9 @@ impl RenderEngine {
 
         let title = self.get_render_title();
         let block = Block::bordered()
-            .title(Line::from(title).style(self.theme.title).centered())
+            .title(Line::from(title).centered())
             .borders(Borders::TOP | Borders::BOTTOM)
-            .style(self.theme.border);
+            .style(self.theme.get_border_style(self.focused));
         let inner_area = block.inner(head_area);
 
         frame.render_widget(block, head_area);
@@ -283,12 +296,16 @@ impl RenderEngine {
         frame.render_widget(
             Block::bordered()
                 .borders(Borders::TOP)
-                .style(self.theme.border),
+                .style(self.theme.get_border_style(self.focused)),
             divider_area,
         );
         self.render_tail(frame, tail_area);
 
         self.render_body(frame, body_area);
+    }
+
+    pub fn set_focused_event(&mut self, focused: bool) {
+        self.focused = focused;
     }
 
     pub fn empty_value(&self) -> bool {
