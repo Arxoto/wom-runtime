@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant};
 
 use crate::{
-    kernel::{TuiKernel, load_config},
+    kernel::{TuiKernel, gen_tui_kernel, load_config},
     render::{DEFAULT_POPUP_INTERVAL, Dirty, RenderEngine},
 };
 use color_eyre::Result;
@@ -139,89 +139,95 @@ impl App {
 
     /// return if exit
     fn handle_event(&mut self) -> Result<bool> {
-        if event::poll(Duration::from_millis(50))?
-            && let Some(key) = event::read()?.as_key_press_event()
-        {
-            if let KeyEvent {
-                modifiers: KeyModifiers::CONTROL,
-                code: KeyCode::Char('c'),
-                ..
-            } = key
-            {
-                if !self.render_engine.empty_value() {
-                    self.render_engine.delete();
-                    self.render_engine.set_popup_content(
-                        "Ctrl+C clear input, or double click (2s) to exit".to_owned(),
-                    );
-                    self.press_ctrl_c();
-                    return Ok(false);
-                }
-
-                let exit = self.press_ctrl_c();
-                if !exit {
-                    self.render_engine.set_popup_content(
-                        "Ctrl+C clear input, or double click (2s) to exit".to_owned(),
-                    );
-                }
-                return Ok(exit);
-            }
-
-            self.reset_input_flag();
-            match key.code {
-                KeyCode::Char(c) => self.render_engine.insert_char(c),
-                KeyCode::Backspace => {
-                    if !self.render_engine.empty_value() {
-                        self.render_engine.backspace()
-                    }
-                }
-                KeyCode::Delete => {
-                    if !self.render_engine.empty_value() {
-                        self.render_engine.delete()
-                    }
-                }
-                KeyCode::Esc => return Ok(true),
-                KeyCode::Up => self.render_engine.select_prev(),
-                KeyCode::Down => self.render_engine.select_next(),
-                KeyCode::Left => self.render_engine.action_move_left(),
-                KeyCode::Right => self.render_engine.action_move_right(),
-                KeyCode::Enter => {
-                    let index = self.render_engine.get_select_index();
-                    let action = self.render_engine.get_action_i(index).unwrap_or("");
-
-                    let item_id = match &self.searched {
-                        Some((_, search_res)) => {
-                            let Some(item_id) = search_res.list.get(index) else {
-                                self.render_engine
-                                    .set_popup_content("item_id not found".to_owned());
-                                return Ok(false);
-                            };
-                            item_id
-                        }
-                        None => {
-                            self.render_engine
-                                .set_popup_content("there's not searched".to_owned());
-                            return Ok(false);
-                        }
-                    };
-
-                    // if let Some(item) = self.tui_kernel.get_item(*item_id) {
-                    //     let msg =
-                    //         format!("run {}: {} {}", index, item.get_name(), action).to_string();
-                    //     self.render_engine.set_popup_content(msg);
-                    // } else {
-                    //     self.render_engine
-                    //         .set_popup_content("item not found".to_owned());
-                    // }
-
-                    let input_content = self.render_engine.value();
-                    let (_, params) = parse_search_input(&input_content);
-                    let res = self.tui_kernel.execute(*item_id, action, &params);
-                    if let Err(e) = res {
-                        self.render_engine.set_popup_content(e.to_string());
-                    };
+        if event::poll(Duration::from_millis(50))? {
+            let ev = event::read()?;
+            match ev {
+                event::Event::FocusGained => self.render_engine.set_focused_event(true),
+                event::Event::FocusLost => self.render_engine.set_focused_event(false),
+                event::Event::Key(key_event) if key_event.is_press() => {
+                    return self.handle_key_event(key_event);
                 }
                 _ => {}
             }
+        }
+        Ok(false)
+    }
+
+    fn handle_key_event(&mut self, key_event: KeyEvent) -> Result<bool> {
+        if let KeyEvent {
+            modifiers: KeyModifiers::CONTROL,
+            code: KeyCode::Char('c'),
+            ..
+        } = key_event
+        {
+            if !self.render_engine.empty_value() {
+                self.render_engine.delete();
+            }
+
+            let exit = self.press_ctrl_c();
+            if !exit {
+                self.render_engine.set_popup_content(
+                    "Ctrl+C clear input, or double click (2s) to exit".to_owned(),
+                );
+            }
+            return Ok(exit);
+        }
+
+        self.reset_input_flag();
+        match key_event.code {
+            KeyCode::Char(c) => self.render_engine.insert_char(c),
+            KeyCode::Backspace => {
+                if !self.render_engine.empty_value() {
+                    self.render_engine.backspace()
+                }
+            }
+            KeyCode::Delete => {
+                if !self.render_engine.empty_value() {
+                    self.render_engine.delete()
+                }
+            }
+            KeyCode::Esc => return Ok(true),
+            KeyCode::Up => self.render_engine.select_prev(),
+            KeyCode::Down => self.render_engine.select_next(),
+            KeyCode::Left => self.render_engine.action_move_left(),
+            KeyCode::Right => self.render_engine.action_move_right(),
+            KeyCode::Enter => {
+                let index = self.render_engine.get_select_index();
+                let action = self.render_engine.get_action_i(index).unwrap_or("");
+
+                let item_id = match &self.searched {
+                    Some((_, search_res)) => {
+                        let Some(item_id) = search_res.list.get(index) else {
+                            self.render_engine
+                                .set_popup_content("item_id not found".to_owned());
+                            return Ok(false);
+                        };
+                        item_id
+                    }
+                    None => {
+                        self.render_engine
+                            .set_popup_content("there's not searched".to_owned());
+                        return Ok(false);
+                    }
+                };
+
+                // if let Some(item) = self.tui_kernel.get_item(*item_id) {
+                //     let msg =
+                //         format!("run {}: {} {}", index, item.get_name(), action).to_string();
+                //     self.render_engine.set_popup_content(msg);
+                // } else {
+                //     self.render_engine
+                //         .set_popup_content("item not found".to_owned());
+                // }
+
+                let input_content = self.render_engine.value();
+                let (_, params) = parse_search_input(&input_content);
+                let res = self.tui_kernel.execute(*item_id, action, &params);
+                if let Err(e) = res {
+                    self.render_engine.set_popup_content(e.to_string());
+                };
+            }
+            _ => {}
         }
         Ok(false)
     }
@@ -243,9 +249,14 @@ fn main() -> Result<()> {
 
     color_eyre::install()?;
 
-    let (launcher_runtime, path) = load_config()?;
-    let tui_engine = TuiKernel::new(launcher_runtime, path)?;
+    let config = load_config()?;
+    let tui_engine = gen_tui_kernel(&config)?;
 
     let app = App::new(tui_engine);
     ratatui::run(|terminal| app.run(terminal))
+
+    // let mut terminal = ratatui::init();
+    // app.run(&mut terminal)?;
+    // ratatui::restore();
+    // Ok(())
 }

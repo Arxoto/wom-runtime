@@ -22,9 +22,9 @@ use wom_runner_reveal::reveal_item;
 const PREFIX_TAG: &str = "tui";
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, Deserialize, Serialize)]
-struct Config {
+pub struct Config {
     #[serde(default)]
-    launcher_manifest: String,
+    pub launcher_manifest: String,
 
     field_split_tag: Option<String>,
     param_placeholder_tag: Option<String>,
@@ -47,11 +47,14 @@ impl Config {
     }
 }
 
-pub fn load_config() -> Result<(LauncherRuntime, PathBuf)> {
+pub fn load_config() -> Result<Config> {
     let config_file = wom_config_json_path(PREFIX_TAG)?;
     println!("use config_file: {}", config_file.to_string_lossy());
     let config: Config = load_config_with_default(config_file)?;
+    Ok(config)
+}
 
+pub fn gen_tui_kernel(config: &Config) -> Result<TuiKernel> {
     let mut launcher_runtime = config.gen_runtime();
     let manifest_path = config.get_launcher_manifest_path()?;
     println!("use launcher-manifest: {}", manifest_path.to_string_lossy());
@@ -61,8 +64,7 @@ pub fn load_config() -> Result<(LauncherRuntime, PathBuf)> {
             &manifest_path,
         )?;
     }
-
-    Ok((launcher_runtime, manifest_path))
+    TuiKernel::new(launcher_runtime, manifest_path)
 }
 
 pub struct TuiKernel {
