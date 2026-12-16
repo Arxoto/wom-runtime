@@ -29,6 +29,8 @@ pub struct Theme {
     pub border: Style,
     pub border_unfocused: Style,
     pub text: Style,
+    pub text_replaced: Style,
+
     pub marked: Style,
     pub highlight: Style,
     pub downplay: Style,
@@ -36,7 +38,6 @@ pub struct Theme {
 
     pub marked_selected: Style,
     pub highlight_selected: Style,
-    pub text_selected: Style,
 }
 
 impl Theme {
@@ -52,6 +53,8 @@ impl Theme {
 pub struct RenderEngine {
     /// 输入缓冲，按字符存储，避免 String 的字节索引在插入时产生 UTF-8 边界问题。
     chars: Vec<char>,
+    /// 输入模式 Insert / Replace
+    replace_mode: bool,
     /// 窗口是否聚焦
     focused: bool,
 
@@ -70,6 +73,7 @@ impl RenderEngine {
     pub fn new(action_metadata: HashMap<usize, HashMap<String, Vec<String>>>) -> Self {
         Self {
             chars: Vec::new(),
+            replace_mode: false,
             focused: true,
             items_action: None,
             selected_index: 0,
@@ -81,18 +85,21 @@ impl RenderEngine {
                 border: Style::default().fg(Color::LightBlue),
                 border_unfocused: Style::default().fg(Color::Blue),
                 text: Style::default().fg(Color::White),
+                text_replaced: Style::default().fg(Color::White).bg(Color::DarkGray),
                 marked: Style::default().fg(Color::Yellow),
                 highlight: Style::default().fg(Color::White),
                 downplay: Style::default().fg(Color::DarkGray).italic(),
                 tips: Style::default().fg(Color::DarkGray),
                 marked_selected: Style::default().fg(Color::LightYellow).bg(Color::DarkGray),
                 highlight_selected: Style::default().fg(Color::LightYellow).bg(Color::DarkGray),
-                text_selected: Style::default().fg(Color::LightYellow).bg(Color::DarkGray),
             },
         }
     }
 
     fn get_render_title(&self) -> String {
+        if self.replace_mode {
+            return " wom (Replace-Mode) ".to_owned();
+        }
         if let Some(ll) = &self.items_action {
             if ll.is_empty() {
                 return " N/A ".to_owned();
@@ -100,7 +107,7 @@ impl RenderEngine {
                 return format!(" {}/{} ", self.selected_index + 1, ll.len());
             }
         }
-        " wom input ".to_owned()
+        " wom (Insert-Mode) ".to_owned()
 
         // format!(" wom render count {} ", self.render_count)
     }
@@ -143,9 +150,17 @@ impl RenderEngine {
         let visible_text: String = self.chars[start..].iter().collect();
         let content = Line::from(vec![
             Span::raw(INPUT_PREFIX).style(self.theme.tips),
-            Span::raw(visible_text).style(self.theme.text),
+            Span::raw(visible_text).style(if self.replace_mode {
+                self.theme.text_replaced
+            } else {
+                self.theme.text
+            }),
         ]);
-        let cursor_x = used + INPUT_PREFIX_WIDTH;
+        let cursor_x = if self.replace_mode {
+            INPUT_PREFIX_WIDTH
+        } else {
+            used + INPUT_PREFIX_WIDTH
+        };
 
         let title = self.get_render_title();
         let block = Block::bordered()
@@ -168,15 +183,25 @@ impl RenderEngine {
             return;
         }
 
+        if self.replace_mode {
+            frame.render_widget(
+                Line::from("Replace text by input. Press Insert to switch. Close config if Terminal not support Focus-Event.")
+                    .style(self.theme.tips),
+                tail_area,
+            );
+            return;
+        }
+
         let [left_area, right_area] =
             Layout::horizontal([Constraint::Fill(1), Constraint::Fill(1)]).areas(tail_area);
 
         frame.render_widget(
-            Line::from("BS: backspace; Delete: clear input; ESC: exit;").style(self.theme.tips),
+            Line::from("input: Backspace / Delete / Insert; exit: ESC / Ctrl+C;")
+                .style(self.theme.tips),
             left_area,
         );
         frame.render_widget(
-            Line::from("Enter: trigger; Up/Down: select item; Left/Right: choose action;")
+            Line::from("trigger: Enter; select: Up / Down / L / R;")
                 .right_aligned()
                 .style(self.theme.tips),
             right_area,
@@ -264,12 +289,12 @@ impl RenderEngine {
 
         let mut style_type = self.theme.marked;
         let mut style_name = self.theme.highlight;
-        let mut style_action = self.theme.text;
+        let mut style_action = self.theme.highlight;
         let style_desc = self.theme.downplay;
         if selected {
             style_type = self.theme.marked_selected;
             style_name = self.theme.highlight_selected;
-            style_action = self.theme.text_selected;
+            style_action = self.theme.highlight_selected;
         }
 
         frame.render_widget(Paragraph::new(item_type).style(style_type), type_area);
@@ -304,6 +329,14 @@ impl RenderEngine {
         self.render_body(frame, body_area);
     }
 
+    pub fn use_replace_mode(&mut self) {
+        self.replace_mode = true;
+    }
+
+    pub fn switch_input_mode(&mut self) {
+        self.replace_mode = !self.replace_mode;
+    }
+
     pub fn set_focused_event(&mut self, focused: bool) {
         self.focused = focused;
     }
@@ -317,6 +350,10 @@ impl RenderEngine {
     }
 
     pub fn insert_char(&mut self, c: char) {
+        if self.replace_mode {
+            self.replace_mode = false;
+            self.chars.clear();
+        }
         self.chars.push(c);
     }
 

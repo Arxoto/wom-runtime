@@ -420,9 +420,11 @@ fn do_scan(
         } else {
             let mut keywords = keywords.clone();
             keywords.push(file_name.to_ascii_lowercase().clone());
-            let mut name = name.clone();
-            name.push_str(": ");
-            name.push_str(&file_name);
+            let group_name = &name;
+            let mut name = file_name;
+            name.push_str(" (");
+            name.push_str(group_name);
+            name.push(')');
             LauncherItem::Scan {
                 priority,
                 keywords,

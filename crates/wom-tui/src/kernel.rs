@@ -21,13 +21,35 @@ use wom_runner_reveal::reveal_item;
 
 const PREFIX_TAG: &str = "tui";
 
-#[derive(Debug, Default, Clone, PartialEq, Eq, Deserialize, Serialize)]
+/// [`Default`] 和 serde 的默认值应该保持一致：
+/// - 首次使用， [`load_config_with_default`] 使用 [`Default`] 生成默认配置
+/// - 升级新版， serde 反序列化时根据 `#[serde(default = "")]` 宏生成缺省值
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Config {
     #[serde(default)]
     pub launcher_manifest: String,
 
     field_split_tag: Option<String>,
     param_placeholder_tag: Option<String>,
+
+    #[serde(default = "default_auto_unfocus_replace_mode")]
+    pub auto_unfocus_replace_mode: bool,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            launcher_manifest: Default::default(),
+            field_split_tag: Default::default(),
+            param_placeholder_tag: Default::default(),
+            auto_unfocus_replace_mode: default_auto_unfocus_replace_mode(),
+        }
+    }
+}
+
+#[inline]
+pub const fn default_auto_unfocus_replace_mode() -> bool {
+    true
 }
 
 impl Config {

@@ -27,10 +27,12 @@ struct App {
 
     render_engine: Dirty<RenderEngine>,
     tui_kernel: TuiKernel,
+
+    auto_unfocus_replace_mode: bool,
 }
 
 impl App {
-    fn new(tui_kernel: TuiKernel) -> Self {
+    fn new(tui_kernel: TuiKernel, auto_unfocus_replace_mode: bool) -> Self {
         let action_metadata = tui_kernel.gen_action_metadata();
         Self {
             last_ctrl_c: Instant::now(),
@@ -38,6 +40,7 @@ impl App {
             searched: None,
             render_engine: Dirty::new(RenderEngine::new(action_metadata)),
             tui_kernel,
+            auto_unfocus_replace_mode,
         }
     }
 
@@ -143,7 +146,12 @@ impl App {
             let ev = event::read()?;
             match ev {
                 event::Event::FocusGained => self.render_engine.set_focused_event(true),
-                event::Event::FocusLost => self.render_engine.set_focused_event(false),
+                event::Event::FocusLost => {
+                    self.render_engine.set_focused_event(false);
+                    if self.auto_unfocus_replace_mode && !self.render_engine.empty_value() {
+                        self.render_engine.use_replace_mode();
+                    }
+                }
                 event::Event::Key(key_event) if key_event.is_press() => {
                     return self.handle_key_event(key_event);
                 }
@@ -185,6 +193,9 @@ impl App {
                 if !self.render_engine.empty_value() {
                     self.render_engine.delete()
                 }
+            }
+            KeyCode::Insert => {
+                self.render_engine.switch_input_mode();
             }
             KeyCode::Esc => return Ok(true),
             KeyCode::Up => self.render_engine.select_prev(),
@@ -252,7 +263,7 @@ fn main() -> Result<()> {
     let config = load_config()?;
     let tui_engine = gen_tui_kernel(&config)?;
 
-    let app = App::new(tui_engine);
+    let app = App::new(tui_engine, config.auto_unfocus_replace_mode);
     ratatui::run(|terminal| app.run(terminal))
 
     // let mut terminal = ratatui::init();
