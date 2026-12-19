@@ -416,10 +416,9 @@ impl RenderEngine {
     ) -> Option<&'a Vec<String>> {
         let item = &item_action.0;
         match &item.actions {
-            PluginItemActions::MetaData => {
+            PluginItemActions::MetaData(plugin_id) => {
                 let item_type = &item.inner_type;
-                let plugin_id = 0; // todo
-                self.action_metadata.get(&plugin_id)?.get(item_type)
+                self.action_metadata.get(plugin_id)?.get(item_type)
             }
             PluginItemActions::Owned(actions) => Some(actions),
         }

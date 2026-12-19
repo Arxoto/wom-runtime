@@ -55,8 +55,9 @@ pub fn search_sorted<'a>(
 
 #[derive(Debug, Clone, Serialize)]
 pub enum PluginItemActions {
-    /// 跟随插件元数据，根据 plugin_id + inner_type 找到对应的 action 列表
-    MetaData,
+    /// 跟随插件元数据，里面是 plugin_id
+    /// 根据 plugin_id + inner_type 找到对应的 action 列表
+    MetaData(usize),
     /// 自身独有的 action 列表
     Owned(Vec<String>),
 }

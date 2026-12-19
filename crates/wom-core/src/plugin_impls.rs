@@ -127,12 +127,14 @@ impl LauncherPlugin {
                 let (desc, actions) = self.sys_desc_actions(action);
                 (desc, PluginItemActions::Owned(actions))
             }
-            LauncherItem::Web { url, .. } => (url.clone(), PluginItemActions::MetaData),
+            LauncherItem::Web { url, .. } => (url.clone(), PluginItemActions::MetaData(self.id)),
             LauncherItem::Scan { path, .. } => (
                 path.to_string_lossy().into_owned(),
-                PluginItemActions::MetaData,
+                PluginItemActions::MetaData(self.id),
             ),
-            LauncherItem::Snip { snippets, .. } => (snippets.clone(), PluginItemActions::MetaData),
+            LauncherItem::Snip { snippets, .. } => {
+                (snippets.clone(), PluginItemActions::MetaData(self.id))
+            }
         };
 
         PluginItemDisplay {
