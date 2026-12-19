@@ -10,25 +10,23 @@ use std::{
 
 use crate::{
     Error,
-    sys_action::{KeepAwakeType, SysAction, SysActionHandler},
+    sys_action::{KeepAwakeType, SysAction, SysActionHandler, SysStatChanged},
 };
 
-pub type ActionResult = Result<(), Error>;
-pub type ReplyFn = Box<dyn FnOnce(ActionResult) + Send + 'static>;
+pub type ActionResult = Result<SysStatChanged, Error>;
 
 pub const THREAD_NAME: &str = "sys-action-handler-thread";
 
-pub enum SysReply {
-    None,
-    Channel(Sender<ActionResult>),
-    Fn(ReplyFn),
-}
-
 pub struct SysCommand {
     pub action: SysAction,
-    pub reply: SysReply,
+    pub reply: Option<Sender<ActionResult>>,
 }
 
+/// 多线程环境里使用， [`SysActionHandler`] 在专有线程
+///
+/// 若协程环境，以 `tokio` 为例
+/// - 使用 `tokio::sync::mpsc` 接收任务，使用 `tokio::sync::oneshot` 发送结果
+/// - 专有线程内则使用同步方法，协程运行时内使用异步方法
 pub struct SysThread {
     tx: Option<Sender<SysCommand>>,
     handle: Option<JoinHandle<()>>,
@@ -46,12 +44,8 @@ impl SysThread {
             .spawn(move || {
                 for cmd in rx {
                     let res = { inner_cloned.lock().unwrap().execute(cmd.action) };
-                    match cmd.reply {
-                        SysReply::None => {}
-                        SysReply::Channel(sender) => {
-                            let _ = sender.send(res);
-                        }
-                        SysReply::Fn(f) => f(res),
+                    if let Some(sender) = cmd.reply {
+                        let _ = sender.send(res);
                     }
                 }
                 // rx 结束，所有 Sender 已 drop
@@ -64,20 +58,12 @@ impl SysThread {
         })
     }
 
-    /// 用 `tokio::sync::oneshot::channel` 或其他，由下游自己选择
-    pub fn send_with_reply(&self, action: SysAction, reply: ReplyFn) -> bool {
-        self.send(SysCommand {
-            action,
-            reply: SysReply::Fn(reply),
-        })
-    }
-
     /// 通过 [`std::sync::mpsc::channel`] 传递结果
     pub fn send_with_channel(&self, action: SysAction) -> (bool, Receiver<ActionResult>) {
         let (tx, rx) = mpsc::channel::<ActionResult>();
         let send_suc = self.send(SysCommand {
             action,
-            reply: SysReply::Channel(tx),
+            reply: Some(tx),
         });
         (send_suc, rx)
     }
@@ -85,7 +71,7 @@ impl SysThread {
     pub fn send_action(&self, action: SysAction) -> bool {
         self.send(SysCommand {
             action,
-            reply: SysReply::None,
+            reply: None,
         })
     }
 

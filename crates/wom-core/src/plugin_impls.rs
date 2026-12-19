@@ -29,9 +29,12 @@ pub enum SysActionEx {
     SysReboot,
     SysHibernate,
     SysSleep,
-    SwitchAwake,
+
     #[cfg(windows)]
     TurnOffMonitors,
+
+    /// 集成 [`SysAction::KeepAwake`] 和 [`SysAction::KeepDsiplay`]
+    KeepAwake,
 }
 
 #[derive(
@@ -85,38 +88,45 @@ impl LauncherPlugin {
         }
     }
 
-    fn actions_sys(&self, action: &str) -> Vec<String> {
+    fn sys_desc_actions(&self, action: &str) -> (String, Vec<String>) {
         let action = SysActionEx::from_str(action);
         let Ok(action) = action else {
-            return Vec::new();
+            return ("".to_owned(), Vec::new());
         };
-        match action {
-            SysActionEx::SwitchAwake => {
-                if self.sys_thread.current_keep_awake_type().is_none() {
-                    vec![
-                        SysAction::KeepAwake.to_string(),
-                        SysAction::KeepDsiplay.to_string(),
-                    ]
+        let action: SysAction = match action {
+            SysActionEx::KeepAwake => {
+                let stat = self.sys_thread.current_keep_awake_type();
+                if let Some(stat) = stat {
+                    let desc = format!("current: Keep {}", stat);
+                    let actions = vec![SysAction::CancelAwake.to_string()];
+                    return (desc, actions);
                 } else {
-                    vec![SysAction::CancelAwake.to_string()]
+                    let desc = "current: not Keep Awake".to_owned();
+                    let actions = vec![
+                        SysAction::KeepAwake.to_string(),
+                        SysAction::KeepDisplay.to_string(),
+                    ];
+                    return (desc, actions);
                 }
             }
-            SysActionEx::SysShutdown => vec![SysAction::SysShutdown.to_string()],
-            SysActionEx::SysReboot => vec![SysAction::SysReboot.to_string()],
-            SysActionEx::SysHibernate => vec![SysAction::SysHibernate.to_string()],
-            SysActionEx::SysSleep => vec![SysAction::SysSleep.to_string()],
-            SysActionEx::TurnOffMonitors => vec![SysAction::TurnOffMonitors.to_string()],
-        }
+            SysActionEx::SysShutdown => SysAction::SysShutdown,
+            SysActionEx::SysReboot => SysAction::SysReboot,
+            SysActionEx::SysHibernate => SysAction::SysHibernate,
+            SysActionEx::SysSleep => SysAction::SysSleep,
+            SysActionEx::TurnOffMonitors => SysAction::TurnOffMonitors,
+        };
+
+        ("".to_owned(), vec![action.to_string()])
     }
 
     fn gen_display(&self, item: &LauncherItem) -> PluginItemDisplay {
         let inner_type = item.get_type().to_string();
         let name = item.get_name().to_owned();
         let (desc, actions) = match item {
-            LauncherItem::Sys { action, .. } => (
-                "".to_owned(),
-                PluginItemActions::Owned(self.actions_sys(action)),
-            ),
+            LauncherItem::Sys { action, .. } => {
+                let (desc, actions) = self.sys_desc_actions(action);
+                (desc, PluginItemActions::Owned(actions))
+            }
             LauncherItem::Web { url, .. } => (url.clone(), PluginItemActions::MetaData),
             LauncherItem::Scan { path, .. } => (
                 path.to_string_lossy().into_owned(),

@@ -12,7 +12,7 @@ use wom_core::{
         wom_config_json_path, wom_launcher_manifest_path,
     },
     search::SearchResultMerged,
-    sys_action::SysAction,
+    sys_action::{SysAction, SysStatChanged},
     sys_thread::SysThread,
 };
 use wom_runner_clipboard::Clipboard;
@@ -128,7 +128,7 @@ impl TuiKernel {
         res.merge()
     }
 
-    pub fn get_display_list(&self, id: PluginItemId) -> Option<PluginItemDisplay> {
+    pub fn get_item_display(&self, id: PluginItemId) -> Option<PluginItemDisplay> {
         let PluginItemId {
             plugin_id,
             inner_index,
@@ -151,12 +151,13 @@ impl TuiKernel {
         self.launcher_plugin.items.get(inner_index)
     }
 
+    /// 返回是否应该刷新状态
     pub fn execute(
         &mut self,
         id: PluginItemId,
         action: &str,
         params: &[impl AsRef<str>],
-    ) -> Result<()> {
+    ) -> Result<SysStatChanged> {
         let item = self.get_item(id).ok_or(TuiError::ItemNotFound)?;
         let wrapper = match item {
             LauncherItem::Sys { .. } => {
@@ -165,8 +166,8 @@ impl TuiKernel {
                 if !send_suc {
                     return Err(TuiError::SysThreadSendFailed.into());
                 }
-                rx.recv()??;
-                return Ok(());
+                let sys_stat_changed = rx.recv()??;
+                return Ok(sys_stat_changed);
             }
             LauncherItem::Web { url, .. } => Wrapper::Str(url),
             LauncherItem::Scan { path, .. } => Wrapper::Path(path),
@@ -198,7 +199,7 @@ impl TuiKernel {
             }
         }
 
-        Ok(())
+        Ok(SysStatChanged(false))
     }
 }
 

@@ -90,11 +90,8 @@ impl App {
             return Vec::new();
         };
 
-        // todo 状态残留
-        // 这里每次检索后生成的视图对象是独立的，因此若改变了状态，会导致显示与实际不符
-        // 比如： SwitchAwake 触发后会改变 sys_thread 状态，但是显示的内容仍然是上一次调用 LauncherPlugin::actions_sys 的结果
         ids.iter()
-            .filter_map(|id| self.tui_kernel.get_display_list(*id))
+            .filter_map(|id| self.tui_kernel.get_item_display(*id))
             .collect()
     }
 
@@ -234,9 +231,20 @@ impl App {
                 let input_content = self.render_engine.value();
                 let (_, params) = parse_search_input(&input_content);
                 let res = self.tui_kernel.execute(*item_id, action, &params);
-                if let Err(e) = res {
-                    self.render_engine.set_popup_content(e.to_string());
-                };
+                match res {
+                    Ok(changed) => {
+                        if changed.0
+                            && let Some(item_display) = self.tui_kernel.get_item_display(*item_id)
+                        {
+                            let _ = self.render_engine.update_item(index, item_display);
+                        }
+                        self.render_engine
+                            .set_popup_content("item executed successfully !!!".to_owned());
+                    }
+                    Err(e) => {
+                        self.render_engine.set_popup_content(e.to_string());
+                    }
+                }
             }
             _ => {}
         }

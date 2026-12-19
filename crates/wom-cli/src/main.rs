@@ -341,6 +341,7 @@ input `<command> [param]` to execute command;
                             if let Ok(sys_action) = SysAction::from_str(action) {
                                 self.sys_action_handler
                                     .execute(sys_action)
+                                    .map(|_| ())
                                     .map_err(|e| e.into())
                             } else {
                                 Err(CliError::UnknownSystemAction(action.to_string()))

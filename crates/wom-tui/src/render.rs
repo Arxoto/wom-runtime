@@ -374,6 +374,15 @@ impl RenderEngine {
         self.selected_index = 0;
     }
 
+    /// 若内部状态有改变，通过本方法修改
+    pub fn update_item(&mut self, index: usize, item: PluginItemDisplay) -> Option<()> {
+        let items = self.items_action.as_mut()?;
+        let (item_ref, action_index) = items.get_mut(index)?;
+        *item_ref = item;
+        *action_index = 0;
+        Some(())
+    }
+
     pub fn reset_items(&mut self, items: Vec<PluginItemDisplay>) {
         self.items_action = Some(items.into_iter().map(|i| (i, 0)).collect());
         self.selected_index = 0;
