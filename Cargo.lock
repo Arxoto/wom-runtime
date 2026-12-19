@@ -3330,7 +3330,7 @@ dependencies = [
 
 [[package]]
 name = "wom-cli"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "anyhow",
  "ctrlc",
@@ -3345,7 +3345,7 @@ dependencies = [
 
 [[package]]
 name = "wom-core"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "dirs",
  "keepawake",
@@ -3361,7 +3361,7 @@ dependencies = [
 
 [[package]]
 name = "wom-runner-clipboard"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "arboard",
  "thiserror 2.0.21",
@@ -3369,7 +3369,7 @@ dependencies = [
 
 [[package]]
 name = "wom-runner-open"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "open",
  "thiserror 2.0.21",
@@ -3377,7 +3377,7 @@ dependencies = [
 
 [[package]]
 name = "wom-runner-reveal"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "opener",
  "thiserror 2.0.21",
@@ -3385,7 +3385,7 @@ dependencies = [
 
 [[package]]
 name = "wom-tui"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "color-eyre",
  "crossterm",
