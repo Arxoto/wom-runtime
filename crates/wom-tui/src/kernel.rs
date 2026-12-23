@@ -8,8 +8,9 @@ use wom_core::{
     plugin_framework::{Plugin, PluginItemDisplay, PluginItemId, search_sorted},
     plugin_impls::{ItemAction, LauncherPlugin, SysActionEx},
     runner_helper::{
-        create_recommend_launcher_manifest_file, load_config_with_default, parse_launcher_manifest,
-        wom_config_json_path, wom_launcher_manifest_path,
+        create_recommend_launcher_manifest_file, get_version, load_config_with_default,
+        overwrite_config_file, parse_launcher_manifest, wom_config_json_path,
+        wom_launcher_manifest_path,
     },
     search::SearchResultMerged,
     sys_action::{SysAction, SysStatChanged},
@@ -26,6 +27,9 @@ const PREFIX_TAG: &str = "tui";
 /// - 升级新版， serde 反序列化时根据 `#[serde(default = "")]` 宏生成缺省值
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Config {
+    /// 允许缺省，只有这个字段的反序列化默认值与 [`Default`] 默认值不同
+    #[serde(default)]
+    version: String,
     #[serde(default)]
     pub launcher_manifest: String,
 
@@ -39,6 +43,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
+            version: get_version().to_owned(),
             launcher_manifest: Default::default(),
             field_split_tag: Default::default(),
             param_placeholder_tag: Default::default(),
@@ -72,7 +77,12 @@ impl Config {
 pub fn load_config() -> Result<Config> {
     let config_file = wom_config_json_path(PREFIX_TAG)?;
     println!("use config_file: {}", config_file.to_string_lossy());
-    let config: Config = load_config_with_default(config_file)?;
+    let mut config: Config = load_config_with_default(&config_file)?;
+    if config.version != get_version() {
+        // 版本升级时自动填充新配置的默认值
+        config.version = get_version().to_owned();
+        overwrite_config_file(&config_file, &config)?;
+    }
     Ok(config)
 }
 

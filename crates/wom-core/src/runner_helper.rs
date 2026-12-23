@@ -21,6 +21,11 @@ use crate::{
     sys_action::SysAction,
 };
 
+#[inline]
+pub const fn get_version() -> &'static str {
+    env!("CARGO_PKG_VERSION")
+}
+
 #[derive(Debug, Error)]
 pub enum WomConfigError {
     #[error("home dir not found")]
@@ -60,6 +65,15 @@ where
         serde_json::to_writer_pretty(file, &config)?;
         Ok(config)
     }
+}
+
+pub fn overwrite_config_file<T>(file: impl AsRef<Path>, data: T) -> Result<(), WomConfigError>
+where
+    T: Serialize,
+{
+    let file = File::create(file)?;
+    serde_json::to_writer_pretty(file, &data)?;
+    Ok(())
 }
 
 pub fn wom_launcher_manifest_path(prefix: &str) -> Result<PathBuf, WomConfigError> {
