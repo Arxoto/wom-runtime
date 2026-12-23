@@ -7,7 +7,7 @@ use crate::{
 use color_eyre::Result;
 use crossterm::event::{self, KeyCode, KeyEvent, KeyModifiers};
 use wom_core::{
-    plugin_framework::{PluginItemDisplay, PluginItemId},
+    plugin_framework::{PluginItemDisplayFinal, PluginItemId},
     runner_helper::{get_global_hotkey_ahk, parse_search_input},
     search::SearchResultMerged,
 };
@@ -71,7 +71,7 @@ impl App {
     }
 
     /// 目前先全量转换并给到渲染引擎存储，后续实现按需加载
-    fn gen_items_display(&self) -> Vec<PluginItemDisplay> {
+    fn gen_items_display(&self) -> Vec<PluginItemDisplayFinal> {
         let Some((_, item_id_list)) = &self.searched else {
             return Vec::new();
         };

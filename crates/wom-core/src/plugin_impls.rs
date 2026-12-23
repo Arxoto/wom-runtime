@@ -4,7 +4,7 @@ use strum::{EnumIter, EnumString};
 
 use crate::{
     launcher::{LauncherItem, LauncherItemType, LauncherRuntime},
-    plugin_framework::{Plugin, PluginItemActions, PluginItemDisplay, PluginItemSearch},
+    plugin_framework::{Plugin, PluginItemActions, PluginItemDisplayDraft, PluginItemSearch},
     sys_action::SysAction,
     sys_thread::SysThread,
 };
@@ -66,8 +66,6 @@ impl<'a> From<&'a LauncherItem> for PluginItemSearch<'a> {
 }
 
 pub struct LauncherPlugin {
-    pub id: usize,
-
     pub sys_thread: SysThread,
     pub launcher_runtime: LauncherRuntime,
 
@@ -81,7 +79,6 @@ impl LauncherPlugin {
         items: Vec<LauncherItem>,
     ) -> Self {
         Self {
-            id: Default::default(),
             sys_thread,
             launcher_runtime,
             items,
@@ -119,7 +116,7 @@ impl LauncherPlugin {
         ("".to_owned(), vec![action.to_string()])
     }
 
-    fn gen_display(&self, item: &LauncherItem) -> PluginItemDisplay {
+    fn gen_display(&self, item: &LauncherItem) -> PluginItemDisplayDraft {
         let inner_type = item.get_type().to_string();
         let name = item.get_name().to_owned();
         let (desc, actions) = match item {
@@ -127,17 +124,17 @@ impl LauncherPlugin {
                 let (desc, actions) = self.sys_desc_actions(action);
                 (desc, PluginItemActions::Owned(actions))
             }
-            LauncherItem::Web { url, .. } => (url.clone(), PluginItemActions::MetaData(self.id)),
+            LauncherItem::Web { url, .. } => (url.clone(), PluginItemActions::MetaData),
             LauncherItem::Scan { path, .. } => (
                 path.to_string_lossy().into_owned(),
-                PluginItemActions::MetaData(self.id),
+                PluginItemActions::MetaData,
             ),
             LauncherItem::Snip { snippets, .. } => {
-                (snippets.clone(), PluginItemActions::MetaData(self.id))
+                (snippets.clone(), PluginItemActions::MetaData)
             }
         };
 
-        PluginItemDisplay {
+        PluginItemDisplayDraft {
             inner_type,
             name,
             desc,
@@ -169,14 +166,6 @@ impl LauncherPlugin {
 }
 
 impl Plugin for LauncherPlugin {
-    fn set_plugin_id(&mut self, id: usize) {
-        self.id = id
-    }
-
-    fn get_plugin_id(&self) -> usize {
-        self.id
-    }
-
     fn iter_len(&self) -> usize {
         self.items.len()
     }
@@ -185,7 +174,7 @@ impl Plugin for LauncherPlugin {
         self.items.get(index).map(From::from)
     }
 
-    fn get_display(&self, index: usize) -> Option<PluginItemDisplay> {
+    fn get_display(&self, index: usize) -> Option<PluginItemDisplayDraft> {
         self.items.get(index).map(|item| self.gen_display(item))
     }
 

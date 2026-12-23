@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use wom_core::{
     launcher::{LauncherItem, LauncherRuntime},
-    plugin_framework::{Plugin, PluginItemDisplay, PluginItemId, search_sorted},
+    plugin_framework::{Plugin, PluginItemDisplayFinal, PluginItemId, search_sorted},
     plugin_impls::{ItemAction, LauncherPlugin, SysActionEx},
     runner_helper::{
         create_recommend_launcher_manifest_file, get_version, load_config_with_default,
@@ -111,8 +111,7 @@ impl TuiKernel {
         let sys_thread = SysThread::spawn()?;
         let items = parse_launcher_manifest(&launcher_runtime, path)?;
 
-        let mut launcher_plugin = LauncherPlugin::new(sys_thread, launcher_runtime, items);
-        launcher_plugin.set_plugin_id(0);
+        let launcher_plugin = LauncherPlugin::new(sys_thread, launcher_runtime, items);
 
         // let mut plugin_list = Vec::new();
         // plugin_list.push(Box::new(launcher_plugin) as Box<dyn Plugin>);
@@ -134,11 +133,11 @@ impl TuiKernel {
 
         // let iter = self.plugin_list.iter().map(|p| p.as_ref());
 
-        let res = search_sorted(k_input, iter);
+        let res = search_sorted(k_input, iter.enumerate());
         res.merge()
     }
 
-    pub fn get_item_display(&self, id: PluginItemId) -> Option<PluginItemDisplay> {
+    pub fn get_item_display(&self, id: PluginItemId) -> Option<PluginItemDisplayFinal> {
         let PluginItemId {
             plugin_id,
             inner_index,
@@ -147,7 +146,9 @@ impl TuiKernel {
         // 只有一个，否则应该维护一个 plugin_id -> Box<dyn Plugin> 的映射（数组）
         assert_eq!(plugin_id, 0);
 
-        self.launcher_plugin.get_display(inner_index)
+        self.launcher_plugin
+            .get_display(inner_index)
+            .map(|item| PluginItemDisplayFinal::of(plugin_id, item))
     }
 
     pub fn get_item(&self, id: PluginItemId) -> Option<&LauncherItem> {

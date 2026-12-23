@@ -12,7 +12,7 @@ use ratatui::{
     widgets::{Block, Borders, Paragraph},
 };
 use unicode_width::UnicodeWidthChar;
-use wom_core::plugin_framework::{PluginItemActions, PluginItemDisplay};
+use wom_core::plugin_framework::{PluginItemActions, PluginItemDisplayFinal};
 
 pub const DEFAULT_POPUP_INTERVAL: Duration = Duration::from_secs(2);
 const INPUT_PREFIX: &str = "> ";
@@ -59,7 +59,7 @@ pub struct RenderEngine {
     focused: bool,
 
     /// 显示 items 和对应的 action_index
-    items_action: Option<Vec<(PluginItemDisplay, usize)>>,
+    items_action: Option<Vec<(PluginItemDisplayFinal, usize)>>,
     selected_index: usize,
     action_metadata: HashMap<usize, HashMap<String, Vec<String>>>,
 
@@ -240,7 +240,7 @@ impl RenderEngine {
     fn render_item(
         &self,
         selected: bool,
-        item_action: &(PluginItemDisplay, usize),
+        item_action: &(PluginItemDisplayFinal, usize),
         block: Rect,
         frame: &mut Frame,
     ) {
@@ -375,7 +375,7 @@ impl RenderEngine {
     }
 
     /// 若内部状态有改变，通过本方法修改
-    pub fn update_item(&mut self, index: usize, item: PluginItemDisplay) -> Option<()> {
+    pub fn update_item(&mut self, index: usize, item: PluginItemDisplayFinal) -> Option<()> {
         let items = self.items_action.as_mut()?;
         let (item_ref, action_index) = items.get_mut(index)?;
         *item_ref = item;
@@ -383,7 +383,7 @@ impl RenderEngine {
         Some(())
     }
 
-    pub fn reset_items(&mut self, items: Vec<PluginItemDisplay>) {
+    pub fn reset_items(&mut self, items: Vec<PluginItemDisplayFinal>) {
         self.items_action = Some(items.into_iter().map(|i| (i, 0)).collect());
         self.selected_index = 0;
     }
@@ -406,19 +406,19 @@ impl RenderEngine {
         self.selected_index
     }
 
-    fn get_item_action(&self, index: usize) -> Option<&(PluginItemDisplay, usize)> {
+    fn get_item_action(&self, index: usize) -> Option<&(PluginItemDisplayFinal, usize)> {
         self.items_action.as_ref()?.get(index)
     }
 
     fn get_action_list<'a>(
         &'a self,
-        item_action: &'a (PluginItemDisplay, usize),
+        item_action: &'a (PluginItemDisplayFinal, usize),
     ) -> Option<&'a Vec<String>> {
         let item = &item_action.0;
         match &item.actions {
-            PluginItemActions::MetaData(plugin_id) => {
+            PluginItemActions::MetaData => {
                 let item_type = &item.inner_type;
-                self.action_metadata.get(plugin_id)?.get(item_type)
+                self.action_metadata.get(&item.plugin_id)?.get(item_type)
             }
             PluginItemActions::Owned(actions) => Some(actions),
         }
@@ -431,7 +431,7 @@ impl RenderEngine {
 
     pub fn get_action<'a>(
         &'a self,
-        item_action: &'a (PluginItemDisplay, usize),
+        item_action: &'a (PluginItemDisplayFinal, usize),
     ) -> Option<&'a str> {
         let (_, action_index) = item_action;
 
@@ -456,12 +456,12 @@ impl RenderEngine {
         }
     }
 
-    pub fn has_action_in_left(&self, item_action: &(PluginItemDisplay, usize)) -> bool {
+    pub fn has_action_in_left(&self, item_action: &(PluginItemDisplayFinal, usize)) -> bool {
         let (_, action_index) = item_action;
         *action_index > 0
     }
 
-    pub fn has_action_in_right(&self, item_action: &(PluginItemDisplay, usize)) -> bool {
+    pub fn has_action_in_right(&self, item_action: &(PluginItemDisplayFinal, usize)) -> bool {
         if let Some(action_list) = self.get_action_list(item_action) {
             let (_, action_index) = item_action;
             action_index + 1 < action_list.len()

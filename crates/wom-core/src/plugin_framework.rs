@@ -27,12 +27,11 @@ impl<'a> HasKeywords for PluginItemSearch<'a> {
 /// 由于实际数据在插件内部，因此排序必须在每次检索后进行，无法在插件初始化的时候完成
 pub fn search_sorted<'a>(
     k_input: &str,
-    iter: impl Iterator<Item = &'a dyn Plugin>,
+    iter: impl Iterator<Item = (usize, &'a dyn Plugin)>,
 ) -> SearchResult<PluginItemId> {
     let mut res = SearchResult::new();
 
-    for plugin_imp in iter {
-        let plugin_id = plugin_imp.get_plugin_id();
+    for (plugin_id, plugin_imp) in iter {
         let iter = PluginIter::new(plugin_imp);
         // // `Box<dyn Trait>` -> `&dyn Trait`, or use `boxed.as_ref()`
         // let iter = PluginIter::new(&*plugin_imp);
@@ -57,14 +56,39 @@ pub fn search_sorted<'a>(
 pub enum PluginItemActions {
     /// 跟随插件元数据，里面是 plugin_id
     /// 根据 plugin_id + inner_type 找到对应的 action 列表
-    MetaData(usize),
+    MetaData,
     /// 自身独有的 action 列表
     Owned(Vec<String>),
 }
 
+/// 最终前端展示时用的类型，最终态
+///
 /// 实际显示的内容需要与插件本身的生命周期解耦合，因此不能引用任何东西
 #[derive(Debug, Clone, Serialize)]
-pub struct PluginItemDisplay {
+pub struct PluginItemDisplayFinal {
+    pub plugin_id: usize,
+
+    pub inner_type: String,
+    pub name: String,
+    pub desc: String,
+    pub actions: PluginItemActions,
+}
+
+impl PluginItemDisplayFinal {
+    pub fn of(plugin_id: usize, value: PluginItemDisplayDraft) -> Self {
+        Self {
+            plugin_id,
+            inner_type: value.inner_type,
+            name: value.name,
+            desc: value.desc,
+            actions: value.actions,
+        }
+    }
+}
+
+/// [`Plugin`] 实现方法所用的类型，是一个中间态
+#[derive(Debug, Clone)]
+pub struct PluginItemDisplayDraft {
     pub inner_type: String,
     pub name: String,
     pub desc: String,
@@ -112,12 +136,9 @@ impl<'a> ExactSizeIterator for PluginIter<'a> {
 impl<'a> FusedIterator for PluginIter<'a> {}
 
 pub trait Plugin {
-    fn set_plugin_id(&mut self, id: usize);
-    fn get_plugin_id(&self) -> usize;
-
     fn iter_len(&self) -> usize;
     fn iter_get<'a>(&'a self, index: usize) -> Option<PluginItemSearch<'a>>;
 
-    fn get_display(&self, index: usize) -> Option<PluginItemDisplay>;
+    fn get_display(&self, index: usize) -> Option<PluginItemDisplayDraft>;
     fn gen_meta_actions(&self) -> HashMap<String, Vec<String>>;
 }
