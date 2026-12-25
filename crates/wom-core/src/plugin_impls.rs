@@ -1,10 +1,13 @@
-use std::{collections::HashMap, str::FromStr};
+use std::str::FromStr;
 
-use strum::{EnumIter, EnumString};
+use strum::{EnumIter, EnumString, IntoEnumIterator};
 
 use crate::{
     launcher::{LauncherItem, LauncherItemType, LauncherRuntime},
-    plugin_framework::{Plugin, PluginItemActions, PluginItemDisplayDraft, PluginItemSearch},
+    plugin_framework::{
+        Plugin, PluginItemActions, PluginItemDisplayDraft, PluginItemInnerType, PluginItemSearch,
+        PluginItemTypeActions,
+    },
     sys_action::SysAction,
     sys_thread::SysThread,
 };
@@ -117,20 +120,24 @@ impl LauncherPlugin {
     }
 
     fn gen_display(&self, item: &LauncherItem) -> PluginItemDisplayDraft {
-        let inner_type = item.get_type().to_string();
+        let inner_type_id = item.get_type() as usize;
+
+        let inner_type = PluginItemInnerType::Metadata(inner_type_id);
         let name = item.get_name().to_owned();
         let (desc, actions) = match item {
             LauncherItem::Sys { action, .. } => {
                 let (desc, actions) = self.sys_desc_actions(action);
                 (desc, PluginItemActions::Owned(actions))
             }
-            LauncherItem::Web { url, .. } => (url.clone(), PluginItemActions::MetaData),
-            LauncherItem::Scan { path, .. } => (
-                path.to_string_lossy().into_owned(),
-                PluginItemActions::MetaData,
-            ),
+            LauncherItem::Web { url, .. } => {
+                (url.clone(), PluginItemActions::Metadata(inner_type_id))
+            }
+            LauncherItem::Scan { path, .. } => {
+                let path = path.to_string_lossy().into_owned();
+                (path, PluginItemActions::Metadata(inner_type_id))
+            }
             LauncherItem::Snip { snippets, .. } => {
-                (snippets.clone(), PluginItemActions::MetaData)
+                (snippets.clone(), PluginItemActions::Metadata(inner_type_id))
             }
         };
 
@@ -140,28 +147,6 @@ impl LauncherPlugin {
             desc,
             actions,
         }
-    }
-
-    fn gen_meta_actions(&self) -> HashMap<String, Vec<String>> {
-        HashMap::from([
-            (
-                LauncherItemType::Web.to_string(),
-                vec![ItemAction::Open.to_string()],
-            ),
-            (
-                LauncherItemType::Scan.to_string(),
-                vec![
-                    ItemAction::Open.to_string(),
-                    #[cfg(feature = "reveal")]
-                    ItemAction::Reveal.to_string(),
-                    ItemAction::Copy.to_string(),
-                ],
-            ),
-            (
-                LauncherItemType::Snip.to_string(),
-                vec![ItemAction::Copy.to_string()],
-            ),
-        ])
     }
 }
 
@@ -178,8 +163,24 @@ impl Plugin for LauncherPlugin {
         self.items.get(index).map(|item| self.gen_display(item))
     }
 
-    fn gen_meta_actions(&self) -> HashMap<String, Vec<String>> {
-        self.gen_meta_actions()
+    fn gen_metadata(&self) -> Vec<PluginItemTypeActions> {
+        LauncherItemType::iter()
+            .map(|item_type| {
+                let inner_type = item_type.to_string();
+                let actions = match item_type {
+                    LauncherItemType::Sys => vec![],
+                    LauncherItemType::Web => vec![ItemAction::Open.to_string()],
+                    LauncherItemType::Scan => vec![
+                        ItemAction::Open.to_string(),
+                        #[cfg(feature = "reveal")]
+                        ItemAction::Reveal.to_string(),
+                        ItemAction::Copy.to_string(),
+                    ],
+                    LauncherItemType::Snip => vec![ItemAction::Copy.to_string()],
+                };
+                PluginItemTypeActions(inner_type, actions)
+            })
+            .collect()
     }
 }
 

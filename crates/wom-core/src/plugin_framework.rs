@@ -1,6 +1,6 @@
-use std::{collections::HashMap, fmt::Debug, iter::FusedIterator};
+use std::{fmt::Debug, iter::FusedIterator};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::search::{self, HasKeywords, SearchResult};
 
@@ -52,12 +52,24 @@ pub fn search_sorted<'a>(
     res.map(|(id, _)| id)
 }
 
-#[derive(Debug, Clone, Serialize)]
+/// 一个 [`Plugin`] 中可能有大量重复的 inner_type ，使用枚举在序列化或数据传递的时候节省内存
+///
+/// 序列化时直接转换为基本类型 `number / string`
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PluginItemInnerType {
+    /// 跟随插件元数据，里面是类型元数据的索引。
+    /// 根据 type_index 找到对应的 inner_type
+    Metadata(usize),
+    /// 自身独有的 inner_type
+    Owned(String),
+}
+
+/// 同 [`PluginItemInnerType`] ，使用枚举在序列化或数据传递的时候节省内存
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
 pub enum PluginItemActions {
-    /// 跟随插件元数据，里面是 plugin_id
-    /// 根据 plugin_id + inner_type 找到对应的 action 列表
-    MetaData,
-    /// 自身独有的 action 列表
+    Metadata(usize),
     Owned(Vec<String>),
 }
 
@@ -68,7 +80,7 @@ pub enum PluginItemActions {
 pub struct PluginItemDisplayFinal {
     pub plugin_id: usize,
 
-    pub inner_type: String,
+    pub inner_type: PluginItemInnerType,
     pub name: String,
     pub desc: String,
     pub actions: PluginItemActions,
@@ -89,7 +101,7 @@ impl PluginItemDisplayFinal {
 /// [`Plugin`] 实现方法所用的类型，是一个中间态
 #[derive(Debug, Clone)]
 pub struct PluginItemDisplayDraft {
-    pub inner_type: String,
+    pub inner_type: PluginItemInnerType,
     pub name: String,
     pub desc: String,
     pub actions: PluginItemActions,
@@ -135,10 +147,13 @@ impl<'a> ExactSizeIterator for PluginIter<'a> {
 /// 一旦越界就一致为 None
 impl<'a> FusedIterator for PluginIter<'a> {}
 
+pub struct PluginItemTypeActions(pub String, pub Vec<String>);
+
 pub trait Plugin {
     fn iter_len(&self) -> usize;
     fn iter_get<'a>(&'a self, index: usize) -> Option<PluginItemSearch<'a>>;
 
     fn get_display(&self, index: usize) -> Option<PluginItemDisplayDraft>;
-    fn gen_meta_actions(&self) -> HashMap<String, Vec<String>>;
+
+    fn gen_metadata(&self) -> Vec<PluginItemTypeActions>;
 }

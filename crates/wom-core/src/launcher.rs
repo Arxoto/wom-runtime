@@ -36,6 +36,7 @@ impl LauncherRuntime {
     strum::AsRefStr,
     strum::IntoStaticStr,
 )]
+#[repr(usize)]
 pub enum LauncherItemType {
     Sys,
     Web,
@@ -451,6 +452,13 @@ mod tests {
     use strum::IntoEnumIterator;
 
     use super::*;
+
+    #[test]
+    fn test_launcher_type_index() {
+        for (index, item_type) in LauncherItemType::iter().enumerate() {
+            assert_eq!(index, item_type as usize)
+        }
+    }
 
     #[test]
     fn test_gen_sys_line() {

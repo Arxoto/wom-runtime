@@ -1,5 +1,4 @@
 use std::{
-    collections::HashMap,
     ops::{Deref, DerefMut},
     time::{Duration, Instant},
 };
@@ -12,7 +11,9 @@ use ratatui::{
     widgets::{Block, Borders, Paragraph},
 };
 use unicode_width::UnicodeWidthChar;
-use wom_core::plugin_framework::{PluginItemActions, PluginItemDisplayFinal};
+use wom_core::plugin_framework::{
+    PluginItemActions, PluginItemDisplayFinal, PluginItemInnerType, PluginItemTypeActions,
+};
 
 pub const DEFAULT_POPUP_INTERVAL: Duration = Duration::from_secs(2);
 const INPUT_PREFIX: &str = "> ";
@@ -61,7 +62,7 @@ pub struct RenderEngine {
     /// 显示 items 和对应的 action_index
     items_action: Option<Vec<(PluginItemDisplayFinal, usize)>>,
     selected_index: usize,
-    action_metadata: HashMap<usize, HashMap<String, Vec<String>>>,
+    plugin_metadata: Vec<Vec<PluginItemTypeActions>>,
 
     popup_content: Option<String>,
     popup_begin: Instant,
@@ -70,14 +71,14 @@ pub struct RenderEngine {
 }
 
 impl RenderEngine {
-    pub fn new(action_metadata: HashMap<usize, HashMap<String, Vec<String>>>) -> Self {
+    pub fn new(plugin_metadata: Vec<Vec<PluginItemTypeActions>>) -> Self {
         Self {
             chars: Vec::new(),
             replace_mode: false,
             focused: true,
             items_action: None,
             selected_index: 0,
-            action_metadata,
+            plugin_metadata,
             popup_content: None,
             popup_begin: Instant::now(),
             // render_count: 0,
@@ -264,7 +265,14 @@ impl RenderEngine {
         let desc_area = bottom[1];
 
         let (item, _) = item_action;
-        let item_type: &str = &item.inner_type;
+        let item_type: &str = match &item.inner_type {
+            PluginItemInnerType::Metadata(i) => self
+                .plugin_metadata
+                .get(item.plugin_id)
+                .and_then(|l| l.get(*i))
+                .map_or("", |v| &v.0),
+            PluginItemInnerType::Owned(s) => s,
+        };
         let item_name: &str = &item.name;
         let item_desc: &str = &item.desc;
         let action_name = self
@@ -416,9 +424,8 @@ impl RenderEngine {
     ) -> Option<&'a Vec<String>> {
         let item = &item_action.0;
         match &item.actions {
-            PluginItemActions::MetaData => {
-                let item_type = &item.inner_type;
-                self.action_metadata.get(&item.plugin_id)?.get(item_type)
+            PluginItemActions::Metadata(i) => {
+                Some(&self.plugin_metadata.get(item.plugin_id)?.get(*i)?.1)
             }
             PluginItemActions::Owned(actions) => Some(actions),
         }

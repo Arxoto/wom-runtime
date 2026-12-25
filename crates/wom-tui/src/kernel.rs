@@ -1,11 +1,13 @@
-use std::{collections::HashMap, path::PathBuf, str::FromStr};
+use std::{path::PathBuf, str::FromStr};
 
 use color_eyre::eyre::Result;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use wom_core::{
     launcher::{LauncherItem, LauncherRuntime},
-    plugin_framework::{Plugin, PluginItemDisplayFinal, PluginItemId, search_sorted},
+    plugin_framework::{
+        Plugin, PluginItemDisplayFinal, PluginItemId, PluginItemTypeActions, search_sorted,
+    },
     plugin_impls::{ItemAction, LauncherPlugin, SysActionEx},
     runner_helper::{
         create_recommend_launcher_manifest_file, get_version, load_config_with_default,
@@ -123,8 +125,8 @@ impl TuiKernel {
         })
     }
 
-    pub fn gen_action_metadata(&self) -> HashMap<usize, HashMap<String, Vec<String>>> {
-        HashMap::from([(0, self.launcher_plugin.gen_meta_actions())])
+    pub fn gen_action_metadata(&self) -> Vec<Vec<PluginItemTypeActions>> {
+        vec![self.launcher_plugin.gen_metadata()]
     }
 
     pub fn search(&self, k_input: &str) -> SearchResultMerged<PluginItemId> {
