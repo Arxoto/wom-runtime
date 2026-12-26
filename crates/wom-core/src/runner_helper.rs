@@ -21,6 +21,7 @@ use crate::{
     sys_action::SysAction,
 };
 
+/// 返回本项目的版本号（作为依赖时返回依赖包的版本）
 #[inline]
 pub const fn get_version() -> &'static str {
     env!("CARGO_PKG_VERSION")

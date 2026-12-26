@@ -27,13 +27,20 @@ const DISPLAY_ITEM_NAME_WIDTH: usize = 50;
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 struct Config {
-    /// 允许缺省，只有这个字段的反序列化默认值与 [`Default`] 默认值不同
+    /// 只有这个字段的反序列化默认值与 [`Default`] 默认值不同
+    ///
+    /// 允许缺省，因为最早的版本不包含该字段
     #[serde(default)]
     version: String,
+
     #[serde(default)]
     launcher_manifest: String,
+
+    #[serde(default)]
     field_split_tag: Option<String>,
+    #[serde(default)]
     param_placeholder_tag: Option<String>,
+
     display_lines_in_page: usize,
     display_item_name_width: usize,
 }

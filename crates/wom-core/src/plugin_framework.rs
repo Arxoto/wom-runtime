@@ -147,7 +147,7 @@ impl<'a> ExactSizeIterator for PluginIter<'a> {
 /// 一旦越界就一致为 None
 impl<'a> FusedIterator for PluginIter<'a> {}
 
-pub struct PluginItemTypeActions(pub String, pub Vec<String>);
+pub struct PluginItemMetadata(pub String, pub Vec<String>);
 
 pub trait Plugin {
     fn iter_len(&self) -> usize;
@@ -155,5 +155,5 @@ pub trait Plugin {
 
     fn get_display(&self, index: usize) -> Option<PluginItemDisplayDraft>;
 
-    fn gen_metadata(&self) -> Vec<PluginItemTypeActions>;
+    fn gen_metadata(&self) -> Vec<PluginItemMetadata>;
 }

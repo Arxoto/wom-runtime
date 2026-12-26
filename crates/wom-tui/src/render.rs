@@ -12,7 +12,7 @@ use ratatui::{
 };
 use unicode_width::UnicodeWidthChar;
 use wom_core::plugin_framework::{
-    PluginItemActions, PluginItemDisplayFinal, PluginItemInnerType, PluginItemTypeActions,
+    PluginItemActions, PluginItemDisplayFinal, PluginItemInnerType, PluginItemMetadata,
 };
 
 pub const DEFAULT_POPUP_INTERVAL: Duration = Duration::from_secs(2);
@@ -62,7 +62,7 @@ pub struct RenderEngine {
     /// 显示 items 和对应的 action_index
     items_action: Option<Vec<(PluginItemDisplayFinal, usize)>>,
     selected_index: usize,
-    plugin_metadata: Vec<Vec<PluginItemTypeActions>>,
+    plugin_metadata: Vec<Vec<PluginItemMetadata>>,
 
     popup_content: Option<String>,
     popup_begin: Instant,
@@ -71,7 +71,7 @@ pub struct RenderEngine {
 }
 
 impl RenderEngine {
-    pub fn new(plugin_metadata: Vec<Vec<PluginItemTypeActions>>) -> Self {
+    pub fn new(plugin_metadata: Vec<Vec<PluginItemMetadata>>) -> Self {
         Self {
             chars: Vec::new(),
             replace_mode: false,

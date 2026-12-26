@@ -5,8 +5,8 @@ use strum::{EnumIter, EnumString, IntoEnumIterator};
 use crate::{
     launcher::{LauncherItem, LauncherItemType, LauncherRuntime},
     plugin_framework::{
-        Plugin, PluginItemActions, PluginItemDisplayDraft, PluginItemInnerType, PluginItemSearch,
-        PluginItemTypeActions,
+        Plugin, PluginItemActions, PluginItemDisplayDraft, PluginItemInnerType, PluginItemMetadata,
+        PluginItemSearch,
     },
     sys_action::SysAction,
     sys_thread::SysThread,
@@ -163,7 +163,7 @@ impl Plugin for LauncherPlugin {
         self.items.get(index).map(|item| self.gen_display(item))
     }
 
-    fn gen_metadata(&self) -> Vec<PluginItemTypeActions> {
+    fn gen_metadata(&self) -> Vec<PluginItemMetadata> {
         LauncherItemType::iter()
             .map(|item_type| {
                 let inner_type = item_type.to_string();
@@ -178,7 +178,7 @@ impl Plugin for LauncherPlugin {
                     ],
                     LauncherItemType::Snip => vec![ItemAction::Copy.to_string()],
                 };
-                PluginItemTypeActions(inner_type, actions)
+                PluginItemMetadata(inner_type, actions)
             })
             .collect()
     }

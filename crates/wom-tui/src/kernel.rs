@@ -6,7 +6,7 @@ use thiserror::Error;
 use wom_core::{
     launcher::{LauncherItem, LauncherRuntime},
     plugin_framework::{
-        Plugin, PluginItemDisplayFinal, PluginItemId, PluginItemTypeActions, search_sorted,
+        Plugin, PluginItemDisplayFinal, PluginItemId, PluginItemMetadata, search_sorted,
     },
     plugin_impls::{ItemAction, LauncherPlugin, SysActionEx},
     runner_helper::{
@@ -125,7 +125,7 @@ impl TuiKernel {
         })
     }
 
-    pub fn gen_action_metadata(&self) -> Vec<Vec<PluginItemTypeActions>> {
+    pub fn gen_action_metadata(&self) -> Vec<Vec<PluginItemMetadata>> {
         vec![self.launcher_plugin.gen_metadata()]
     }
 
