@@ -142,26 +142,26 @@ impl TuiKernel {
     pub fn get_item_display(&self, id: PluginItemId) -> Option<PluginItemDisplayFinal> {
         let PluginItemId {
             plugin_id,
-            inner_index,
+            inner_id,
         } = id;
 
         // 只有一个，否则应该维护一个 plugin_id -> Box<dyn Plugin> 的映射（数组）
         assert_eq!(plugin_id, 0);
 
         self.launcher_plugin
-            .get_display(inner_index)
+            .get_display(inner_id)
             .map(|item| PluginItemDisplayFinal::of(plugin_id, item))
     }
 
     pub fn get_item(&self, id: PluginItemId) -> Option<&LauncherItem> {
         let PluginItemId {
             plugin_id,
-            inner_index,
+            inner_id,
         } = id;
 
         // 只有一个，否则应该维护一个 plugin_id -> Box<dyn Plugin> 的映射（数组）
         assert_eq!(plugin_id, 0);
-        self.launcher_plugin.items.get(inner_index)
+        self.launcher_plugin.items.get(inner_id)
     }
 
     /// 返回是否应该刷新状态

@@ -200,26 +200,14 @@ impl App {
             KeyCode::Left => self.render_engine.action_move_left(),
             KeyCode::Right => self.render_engine.action_move_right(),
             KeyCode::Enter => {
-                let index = self.render_engine.get_select_index();
-                let action = self.render_engine.get_action_i(index).unwrap_or("");
-
-                let item_id = match &self.searched {
-                    Some((_, search_res)) => {
-                        let Some(item_id) = search_res.list.get(index) else {
-                            self.render_engine
-                                .set_popup_content("item_id not found".to_owned());
-                            return Ok(false);
-                        };
-                        item_id
-                    }
-                    None => {
-                        self.render_engine
-                            .set_popup_content("there's not searched".to_owned());
-                        return Ok(false);
-                    }
+                let Some((index, item_id, action)) = self.render_engine.get_select_id_action()
+                else {
+                    self.render_engine
+                        .set_popup_content("there's not searched".to_owned());
+                    return Ok(false);
                 };
 
-                // if let Some(item) = self.tui_kernel.get_item(*item_id) {
+                // if let Some(item) = self.tui_kernel.get_item(item_id) {
                 //     let msg =
                 //         format!("run {}: {} {}", index, item.get_name(), action).to_string();
                 //     self.render_engine.set_popup_content(msg);
@@ -230,11 +218,11 @@ impl App {
 
                 let input_content = self.render_engine.value();
                 let (_, params) = parse_search_input(&input_content);
-                let res = self.tui_kernel.execute(*item_id, action, &params);
+                let res = self.tui_kernel.execute(item_id, action, &params);
                 match res {
                     Ok(changed) => {
                         if changed.0
-                            && let Some(item_display) = self.tui_kernel.get_item_display(*item_id)
+                            && let Some(item_display) = self.tui_kernel.get_item_display(item_id)
                         {
                             let _ = self.render_engine.update_item(index, item_display);
                         }

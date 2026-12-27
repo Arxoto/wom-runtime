@@ -7,7 +7,7 @@ use crate::search::{self, HasKeywords, SearchResult};
 #[derive(Debug, Clone, Copy)]
 pub struct PluginItemId {
     pub plugin_id: usize,
-    pub inner_index: usize,
+    pub inner_id: usize,
 }
 
 #[derive(Debug, Clone)]
@@ -40,7 +40,7 @@ pub fn search_sorted<'a>(
             (
                 PluginItemId {
                     plugin_id,
-                    inner_index: index,
+                    inner_id: index,
                 },
                 item.priority,
             )
@@ -80,6 +80,7 @@ pub enum PluginItemActions {
 pub struct PluginItemDisplayFinal {
     pub plugin_id: usize,
 
+    pub inner_id: usize,
     pub inner_type: PluginItemInnerType,
     pub name: String,
     pub desc: String,
@@ -90,6 +91,7 @@ impl PluginItemDisplayFinal {
     pub fn of(plugin_id: usize, value: PluginItemDisplayDraft) -> Self {
         Self {
             plugin_id,
+            inner_id: value.inner_id,
             inner_type: value.inner_type,
             name: value.name,
             desc: value.desc,
@@ -101,6 +103,7 @@ impl PluginItemDisplayFinal {
 /// [`Plugin`] 实现方法所用的类型，是一个中间态
 #[derive(Debug, Clone)]
 pub struct PluginItemDisplayDraft {
+    pub inner_id: usize,
     pub inner_type: PluginItemInnerType,
     pub name: String,
     pub desc: String,
@@ -153,7 +156,7 @@ pub trait Plugin {
     fn iter_len(&self) -> usize;
     fn iter_get<'a>(&'a self, index: usize) -> Option<PluginItemSearch<'a>>;
 
-    fn get_display(&self, index: usize) -> Option<PluginItemDisplayDraft>;
+    fn get_display(&self, inner_id: usize) -> Option<PluginItemDisplayDraft>;
 
     fn gen_metadata(&self) -> Vec<PluginItemMetadata>;
 }

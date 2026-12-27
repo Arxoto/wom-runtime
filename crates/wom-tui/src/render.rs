@@ -12,7 +12,8 @@ use ratatui::{
 };
 use unicode_width::UnicodeWidthChar;
 use wom_core::plugin_framework::{
-    PluginItemActions, PluginItemDisplayFinal, PluginItemInnerType, PluginItemMetadata,
+    PluginItemActions, PluginItemDisplayFinal, PluginItemId, PluginItemInnerType,
+    PluginItemMetadata,
 };
 
 pub const DEFAULT_POPUP_INTERVAL: Duration = Duration::from_secs(2);
@@ -410,19 +411,11 @@ impl RenderEngine {
         self.selected_index = self.selected_index.saturating_sub(1)
     }
 
-    pub fn get_select_index(&self) -> usize {
-        self.selected_index
-    }
-
     fn get_item_action(&self, index: usize) -> Option<&(PluginItemDisplayFinal, usize)> {
         self.items_action.as_ref()?.get(index)
     }
 
-    fn get_action_list<'a>(
-        &'a self,
-        item_action: &'a (PluginItemDisplayFinal, usize),
-    ) -> Option<&'a Vec<String>> {
-        let item = &item_action.0;
+    fn get_action_list<'a>(&'a self, item: &'a PluginItemDisplayFinal) -> Option<&'a Vec<String>> {
         match &item.actions {
             PluginItemActions::Metadata(i) => {
                 Some(&self.plugin_metadata.get(item.plugin_id)?.get(*i)?.1)
@@ -431,20 +424,27 @@ impl RenderEngine {
         }
     }
 
-    pub fn get_action_i(&self, index: usize) -> Option<&str> {
-        let item_action = self.get_item_action(index)?;
-        self.get_action(item_action)
-    }
-
     pub fn get_action<'a>(
         &'a self,
         item_action: &'a (PluginItemDisplayFinal, usize),
     ) -> Option<&'a str> {
-        let (_, action_index) = item_action;
-
-        self.get_action_list(item_action)?
-            .get(*action_index)
+        self.get_action_list(&item_action.0)?
+            .get(item_action.1)
             .map(|x| x.as_str())
+    }
+
+    pub fn get_select_id_action(&self) -> Option<(usize, PluginItemId, &str)> {
+        let index = self.selected_index;
+        let item_action = self.get_item_action(index)?;
+
+        let item = &item_action.0;
+        let id = PluginItemId {
+            plugin_id: item.plugin_id,
+            inner_id: item.inner_id,
+        };
+
+        let action_opt = self.get_action(item_action);
+        Some((index, id, action_opt.unwrap_or("")))
     }
 
     pub fn has_action_in_left_i(&self, index: usize) -> bool {
@@ -469,7 +469,7 @@ impl RenderEngine {
     }
 
     pub fn has_action_in_right(&self, item_action: &(PluginItemDisplayFinal, usize)) -> bool {
-        if let Some(action_list) = self.get_action_list(item_action) {
+        if let Some(action_list) = self.get_action_list(&item_action.0) {
             let (_, action_index) = item_action;
             action_index + 1 < action_list.len()
         } else {

@@ -119,8 +119,8 @@ impl LauncherPlugin {
         ("".to_owned(), vec![action.to_string()])
     }
 
-    fn gen_display(&self, item: &LauncherItem) -> PluginItemDisplayDraft {
-        let inner_type_id = item.get_type() as usize;
+    fn gen_display(&self, inner_id: usize, item: &LauncherItem) -> PluginItemDisplayDraft {
+        let inner_type_id = item.get_type().as_index();
 
         let inner_type = PluginItemInnerType::Metadata(inner_type_id);
         let name = item.get_name().to_owned();
@@ -142,6 +142,7 @@ impl LauncherPlugin {
         };
 
         PluginItemDisplayDraft {
+            inner_id,
             inner_type,
             name,
             desc,
@@ -160,7 +161,9 @@ impl Plugin for LauncherPlugin {
     }
 
     fn get_display(&self, index: usize) -> Option<PluginItemDisplayDraft> {
-        self.items.get(index).map(|item| self.gen_display(item))
+        self.items
+            .get(index)
+            .map(move |item| self.gen_display(index, item))
     }
 
     fn gen_metadata(&self) -> Vec<PluginItemMetadata> {

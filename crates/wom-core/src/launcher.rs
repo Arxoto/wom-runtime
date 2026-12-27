@@ -45,6 +45,11 @@ pub enum LauncherItemType {
 }
 
 impl LauncherItemType {
+    /// `Self::iter()` 的 index
+    pub fn as_index(self) -> usize {
+        self as usize
+    }
+
     pub fn example(self) -> Vec<String> {
         match self {
             LauncherItemType::Sys => vec![
@@ -456,7 +461,7 @@ mod tests {
     #[test]
     fn test_launcher_type_index() {
         for (index, item_type) in LauncherItemType::iter().enumerate() {
-            assert_eq!(index, item_type as usize)
+            assert_eq!(index, item_type.as_index())
         }
     }
 
