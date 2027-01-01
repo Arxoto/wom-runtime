@@ -9,7 +9,7 @@ use crate::{
         PluginItemSearch,
     },
     sys_action::SysAction,
-    sys_thread::SysThread,
+    sys_thread::SysThreadTrait,
 };
 
 // region: launcher
@@ -68,14 +68,14 @@ impl<'a> From<&'a LauncherItem> for PluginItemSearch<'a> {
     }
 }
 
-pub struct LauncherPlugin {
+pub struct LauncherPlugin<SysThread: SysThreadTrait> {
     pub sys_thread: SysThread,
     pub launcher_runtime: LauncherRuntime,
 
     pub items: Vec<LauncherItem>,
 }
 
-impl LauncherPlugin {
+impl<SysThread: SysThreadTrait> LauncherPlugin<SysThread> {
     pub fn new(
         sys_thread: SysThread,
         launcher_runtime: LauncherRuntime,
@@ -151,7 +151,7 @@ impl LauncherPlugin {
     }
 }
 
-impl Plugin for LauncherPlugin {
+impl<SysThread: SysThreadTrait> Plugin for LauncherPlugin<SysThread> {
     fn iter_len(&self) -> usize {
         self.items.len()
     }

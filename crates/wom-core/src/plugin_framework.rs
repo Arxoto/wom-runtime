@@ -1,4 +1,4 @@
-use std::{fmt::Debug, iter::FusedIterator};
+use std::{any::Any, fmt::Debug, iter::FusedIterator};
 
 use serde::{Deserialize, Serialize};
 
@@ -150,9 +150,12 @@ impl<'a> ExactSizeIterator for PluginIter<'a> {
 /// 一旦越界就一致为 None
 impl<'a> FusedIterator for PluginIter<'a> {}
 
+/// (inner_type, action_list)
 pub struct PluginItemMetadata(pub String, pub Vec<String>);
 
-pub trait Plugin {
+/// 可以从动态分发中还原类型
+/// `let any: &dyn Any = box.as_ref(); let opt = any.downcast_ref::<T>();`
+pub trait Plugin: Any + Send + Sync {
     fn iter_len(&self) -> usize;
     fn iter_get<'a>(&'a self, index: usize) -> Option<PluginItemSearch<'a>>;
 

@@ -15,7 +15,7 @@ use wom_core::{
         wom_launcher_manifest_path,
     },
     search::SearchResultMerged,
-    sys_action::{SysAction, SysStatChanged},
+    sys_action::{StatChanged, SysAction},
     sys_thread::SysThread,
 };
 use wom_runner_clipboard::Clipboard;
@@ -102,7 +102,7 @@ pub fn gen_tui_kernel(config: &Config) -> Result<TuiKernel> {
 }
 
 pub struct TuiKernel {
-    launcher_plugin: LauncherPlugin,
+    launcher_plugin: LauncherPlugin<SysThread>,
     // plugin_list: Vec<Box<dyn Plugin>>,
     /// tui 是单线程的，因此能够自动释放，无需手动调用 cleanup
     clipboard: Clipboard,
@@ -170,7 +170,7 @@ impl TuiKernel {
         id: PluginItemId,
         action: &str,
         params: &[impl AsRef<str>],
-    ) -> Result<SysStatChanged> {
+    ) -> Result<StatChanged> {
         let item = self.get_item(id).ok_or(TuiError::ItemNotFound)?;
         let wrapper = match item {
             LauncherItem::Sys { .. } => {
@@ -212,7 +212,7 @@ impl TuiKernel {
             }
         }
 
-        Ok(SysStatChanged(false))
+        Ok(StatChanged(false))
     }
 }
 

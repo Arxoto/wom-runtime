@@ -10,10 +10,14 @@ use std::{
 
 use crate::{
     Error,
-    sys_action::{KeepAwakeType, SysAction, SysActionHandler, SysStatChanged},
+    sys_action::{KeepAwakeType, StatChanged, SysAction, SysActionHandler},
 };
 
-pub type ActionResult = Result<SysStatChanged, Error>;
+pub trait SysThreadTrait: Send + Sync + 'static {
+    fn current_keep_awake_type(&self) -> Option<KeepAwakeType>;
+}
+
+pub type ActionResult = Result<StatChanged, Error>;
 
 pub const THREAD_NAME: &str = "sys-action-handler-thread";
 
@@ -78,10 +82,6 @@ impl SysThread {
     pub fn send(&self, cmd: SysCommand) -> bool {
         self.tx.as_ref().and_then(|tx| tx.send(cmd).ok()).is_some()
     }
-
-    pub fn current_keep_awake_type(&self) -> Option<KeepAwakeType> {
-        self.inner.lock().unwrap().current_keep_awake_type()
-    }
 }
 
 impl Drop for SysThread {
@@ -91,5 +91,11 @@ impl Drop for SysThread {
         if let Some(handle) = self.handle.take() {
             let _ = handle.join();
         }
+    }
+}
+
+impl SysThreadTrait for SysThread {
+    fn current_keep_awake_type(&self) -> Option<KeepAwakeType> {
+        self.inner.lock().unwrap().current_keep_awake_type()
     }
 }

@@ -42,9 +42,9 @@ pub struct SysActionHandler {
     keep_awake: Option<(KeepAwakeType, keepawake::KeepAwake)>,
 }
 
-/// [`SysActionHandler`] 内部状态是否修改
+/// 内部状态是否修改，如 [`SysActionHandler`]
 #[derive(Debug, Clone, Copy)]
-pub struct SysStatChanged(pub bool);
+pub struct StatChanged(pub bool);
 
 /// 参数详细解释参考 [`crate::platform::keep_awake`] 里的 `AwakeState`
 #[derive(
@@ -68,7 +68,7 @@ pub enum KeepAwakeType {
 
 impl SysActionHandler {
     /// 返回是否修改了内部状态
-    pub fn execute(&mut self, action: SysAction) -> Result<SysStatChanged> {
+    pub fn execute(&mut self, action: SysAction) -> Result<StatChanged> {
         match action {
             SysAction::SysShutdown => {
                 let _ = system_shutdown::shutdown();
@@ -89,18 +89,18 @@ impl SysActionHandler {
             }
             SysAction::KeepAwake => {
                 self.set_keep_awake(Some(KeepAwakeType::Awake))?;
-                return Ok(SysStatChanged(true));
+                return Ok(StatChanged(true));
             }
             SysAction::KeepDisplay => {
                 self.set_keep_awake(Some(KeepAwakeType::Display))?;
-                return Ok(SysStatChanged(true));
+                return Ok(StatChanged(true));
             }
             SysAction::CancelAwake => {
                 self.set_keep_awake(None)?;
-                return Ok(SysStatChanged(true));
+                return Ok(StatChanged(true));
             }
         }
-        Ok(SysStatChanged(false))
+        Ok(StatChanged(false))
     }
 
     /// 返回值并不完全可靠，详见 [`Self::set_keep_awake`] 文档注释
