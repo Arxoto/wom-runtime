@@ -16,7 +16,7 @@ use wom_core::{
     },
     search::SearchResultMerged,
     sys_action::{StatChanged, SysAction},
-    sys_thread::SysThread,
+    sys_thread::{SysHandle, SysThread},
 };
 use wom_runner_clipboard::Clipboard;
 use wom_runner_open::open_that;
@@ -102,7 +102,8 @@ pub fn gen_tui_kernel(config: &Config) -> Result<TuiKernel> {
 }
 
 pub struct TuiKernel {
-    launcher_plugin: LauncherPlugin<SysThread>,
+    sys_thread: SysThread,
+    launcher_plugin: LauncherPlugin<SysHandle>,
     // plugin_list: Vec<Box<dyn Plugin>>,
     /// tui 是单线程的，因此能够自动释放，无需手动调用 cleanup
     clipboard: Clipboard,
@@ -110,22 +111,29 @@ pub struct TuiKernel {
 
 impl TuiKernel {
     pub fn new(launcher_runtime: LauncherRuntime, path: PathBuf) -> Result<Self> {
-        let sys_thread = SysThread::spawn()?;
+        let (sys_thread, sys_handle) = SysThread::spawn()?;
         let items = parse_launcher_manifest(&launcher_runtime, path)?;
 
-        let launcher_plugin = LauncherPlugin::new(sys_thread, launcher_runtime, items);
+        let launcher_plugin = LauncherPlugin::new(sys_handle, launcher_runtime, items);
 
         // let mut plugin_list = Vec::new();
         // plugin_list.push(Box::new(launcher_plugin) as Box<dyn Plugin>);
 
         Ok(Self {
+            sys_thread,
             launcher_plugin,
             // plugin_list,
             clipboard: Clipboard::default(),
         })
     }
 
-    pub fn gen_action_metadata(&self) -> Vec<Vec<PluginItemMetadata>> {
+    pub fn cleanup(self) {
+        drop(self.launcher_plugin);
+        let _ = self.sys_thread.join();
+        self.clipboard.cleanup();
+    }
+
+    pub fn gen_metadata(&self) -> Vec<Vec<PluginItemMetadata>> {
         vec![self.launcher_plugin.gen_metadata()]
     }
 
@@ -175,12 +183,13 @@ impl TuiKernel {
         let wrapper = match item {
             LauncherItem::Sys { .. } => {
                 let action = SysAction::from_str(action)?;
-                let (send_suc, rx) = self.launcher_plugin.sys_thread.send_with_channel(action);
-                if !send_suc {
+                let reply = self.launcher_plugin.sys_handler.send_action_reply(action);
+                if let Some(reply) = reply {
+                    let sys_stat_changed = reply.recv()??;
+                    return Ok(sys_stat_changed);
+                } else {
                     return Err(TuiError::SysThreadSendFailed.into());
                 }
-                let sys_stat_changed = rx.recv()??;
-                return Ok(sys_stat_changed);
             }
             LauncherItem::Web { url, .. } => Wrapper::Str(url),
             LauncherItem::Scan { path, .. } => Wrapper::Path(path),

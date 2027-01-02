@@ -1,3 +1,5 @@
+use serde::Serialize;
+
 pub trait HasKeywords {
     // 返回抽象类型，代价是无法 `Box<dyn HasKeywords>`
     fn keywords(&self) -> impl Iterator<Item = &str>;
@@ -68,6 +70,7 @@ impl<T> SearchResult<T> {
     }
 }
 
+#[derive(Debug, Clone, Serialize)]
 pub struct SearchResultMerged<T> {
     pub list: Vec<T>,
     pub start_eq: usize,

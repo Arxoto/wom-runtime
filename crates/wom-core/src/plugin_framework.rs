@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::search::{self, HasKeywords, SearchResult};
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct PluginItemId {
     pub plugin_id: usize,
     pub inner_id: usize,
@@ -151,6 +151,7 @@ impl<'a> ExactSizeIterator for PluginIter<'a> {
 impl<'a> FusedIterator for PluginIter<'a> {}
 
 /// (inner_type, action_list)
+#[derive(Debug, Clone, Serialize)]
 pub struct PluginItemMetadata(pub String, pub Vec<String>);
 
 /// 可以从动态分发中还原类型

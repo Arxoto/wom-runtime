@@ -33,12 +33,12 @@ struct App {
 
 impl App {
     fn new(tui_kernel: TuiKernel, auto_unfocus_replace_mode: bool) -> Self {
-        let action_metadata = tui_kernel.gen_action_metadata();
+        let plugin_metadata = tui_kernel.gen_metadata();
         Self {
             last_ctrl_c: Instant::now(),
             last_input_time: Instant::now(),
             searched: None,
-            render_engine: Dirty::new(RenderEngine::new(action_metadata)),
+            render_engine: Dirty::new(RenderEngine::new(plugin_metadata)),
             tui_kernel,
             auto_unfocus_replace_mode,
         }
@@ -132,6 +132,7 @@ impl App {
             // 响应事件
             let exit = self.handle_event()?;
             if exit {
+                self.tui_kernel.cleanup();
                 return Ok(());
             }
         }

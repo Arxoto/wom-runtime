@@ -8,8 +8,7 @@ use crate::{
         Plugin, PluginItemActions, PluginItemDisplayDraft, PluginItemInnerType, PluginItemMetadata,
         PluginItemSearch,
     },
-    sys_action::SysAction,
-    sys_thread::SysThreadTrait,
+    sys_action::{SysAction, SysKeepAwakeHandler},
 };
 
 // region: launcher
@@ -68,21 +67,21 @@ impl<'a> From<&'a LauncherItem> for PluginItemSearch<'a> {
     }
 }
 
-pub struct LauncherPlugin<SysThread: SysThreadTrait> {
-    pub sys_thread: SysThread,
+pub struct LauncherPlugin<SysHandler: SysKeepAwakeHandler> {
+    pub sys_handler: SysHandler,
     pub launcher_runtime: LauncherRuntime,
 
     pub items: Vec<LauncherItem>,
 }
 
-impl<SysThread: SysThreadTrait> LauncherPlugin<SysThread> {
+impl<SysHandler: SysKeepAwakeHandler> LauncherPlugin<SysHandler> {
     pub fn new(
-        sys_thread: SysThread,
+        sys_handler: SysHandler,
         launcher_runtime: LauncherRuntime,
         items: Vec<LauncherItem>,
     ) -> Self {
         Self {
-            sys_thread,
+            sys_handler,
             launcher_runtime,
             items,
         }
@@ -95,7 +94,7 @@ impl<SysThread: SysThreadTrait> LauncherPlugin<SysThread> {
         };
         let action: SysAction = match action {
             SysActionEx::KeepAwake => {
-                let stat = self.sys_thread.current_keep_awake_type();
+                let stat = self.sys_handler.get_keep_awake_type();
                 if let Some(stat) = stat {
                     let desc = format!("current: Keep {}", stat);
                     let actions = vec![SysAction::CancelAwake.to_string()];
@@ -151,7 +150,7 @@ impl<SysThread: SysThreadTrait> LauncherPlugin<SysThread> {
     }
 }
 
-impl<SysThread: SysThreadTrait> Plugin for LauncherPlugin<SysThread> {
+impl<SysHandler: SysKeepAwakeHandler> Plugin for LauncherPlugin<SysHandler> {
     fn iter_len(&self) -> usize {
         self.items.len()
     }

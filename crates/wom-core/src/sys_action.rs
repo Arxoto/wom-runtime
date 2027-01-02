@@ -1,3 +1,4 @@
+use serde::Serialize;
 use strum::{EnumIter, EnumString};
 
 use crate::Result;
@@ -34,7 +35,7 @@ pub enum SysAction {
     CancelAwake,
 }
 
-/// 由于 KeepAwake 的特殊要求，必须在 **主线程/专用线程** 中执行，线程池和协程下使用会有问题，见 [`crate::platform::keep_awake`] 里的 `KeepAwake`
+/// 由于 KeepAwake 的特殊要求，必须在 **主线程/专用线程** 中执行，线程池和异步环境下使用会有问题，见 [`crate::platform::keep_awake`] 里的 `KeepAwake`
 ///
 /// 参考使用 [`crate::sys_thread::SysThread`]
 #[derive(Default)]
@@ -43,7 +44,7 @@ pub struct SysActionHandler {
 }
 
 /// 内部状态是否修改，如 [`SysActionHandler`]
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Serialize)]
 pub struct StatChanged(pub bool);
 
 /// 参数详细解释参考 [`crate::platform::keep_awake`] 里的 `AwakeState`
@@ -135,5 +136,15 @@ impl SysActionHandler {
 
         self.keep_awake = Some((t, instance));
         Ok(())
+    }
+}
+
+pub trait SysKeepAwakeHandler: Send + Sync + 'static {
+    fn get_keep_awake_type(&self) -> Option<KeepAwakeType>;
+}
+
+impl SysKeepAwakeHandler for SysActionHandler {
+    fn get_keep_awake_type(&self) -> Option<KeepAwakeType> {
+        self.current_keep_awake_type()
     }
 }
